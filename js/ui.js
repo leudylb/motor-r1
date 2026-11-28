@@ -203,7 +203,7 @@
   // botón «?» junto al del tema
   var tools = document.querySelector('.nav-tools');
   if (tools) {
-    var kb = document.createElement('button'); kb.type = 'button'; kb.className = 'icon-btn'; kb.setAttribute('aria-label', 'Atajos de teclado'); kb.title = 'Atajos de teclado (?)';
+    var kb = document.createElement('button'); kb.type = 'button'; kb.className = 'icon-btn kb-btn'; kb.setAttribute('aria-label', 'Atajos de teclado'); kb.title = 'Atajos de teclado (?)';
     kb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>';
     kb.addEventListener('click', openHelp); tools.insertBefore(kb, tools.firstChild);
   }
