@@ -170,9 +170,6 @@ footer{margin-top:20px;font-size:13px;color:var(--muted)}
 .compact .lbl .ltxt,.compact .lbl .leader,.compact .lbl .ldot{display:none}
 .compact .lbl .lbadge{display:inline}
 .lbl.sel .lnumbg,.lbl.is-hot .lnumbg{fill:var(--c-power)}
-/* aviso de modelo R1S */
-.r1s{border:1px solid var(--warn);background:var(--warn-soft);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
-.r1s b{color:var(--warn)}
 /* foco de etiquetas SVG: sin caja; texto subrayado solo con teclado */
 .lbl:focus{outline:none}
 .lbl:focus-visible .ltxt{text-decoration:underline;text-decoration-thickness:2px}
@@ -205,7 +202,6 @@ body{background:radial-gradient(1200px 500px at 10% -10%,var(--hero1),transparen
 .tab:hover{border-color:var(--accent)}
 .subnav .tab{border-radius:10px}
 @media (prefers-reduced-motion:reduce){.tab{transition:none}}
-.r1s{box-shadow:var(--shadow)}
 /* 3D: etiqueta flotante */
 .map-tip{position:absolute;z-index:3;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:13px;box-shadow:var(--shadow);max-width:220px}
 .map-tip b{display:block}

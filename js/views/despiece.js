@@ -6,12 +6,11 @@
 (function () {
   'use strict';
   var R1 = window.R1;
-  var ROD = { r1s: { c: 0x8c939b, r: 0.34 }, r1: { c: 0xa9a596, r: 0.4 } };
 
   window.R1_VIEWS.despiece = R1.despieceView({
     titulo: '12 · Pistón y biela (despiece)',
     aria: 'Despiece 3D del conjunto pistón-biela: pistón, aros, bulón, circlips, biela con su tapa, cojinetes, pernos y muñequilla del cigüeñal',
-    nota: 'Despiece en 3D de uno de los cuatro conjuntos. A escala real: el calibre (79,0 mm, diámetro del pistón), el bulón de 17 mm (manual de servicio 2015), los 3 aros por pistón y la rosca M9 de los pernos de biela. Ilustrativos: el largo de la biela (Yamaha no lo publica, tampoco en el manual de servicio), el diámetro de la muñequilla, la forma de cada pieza y de los aros y los colores. El orden de los pasos sirve para entender las piezas; no es el procedimiento de desmontaje del manual de servicio. La biela de la R1 es de titanio partida por fractura; la de tu R1S 2016-2018 es de acero, también partida por fractura: elige cuál se dibuja.',
+    nota: 'Despiece en 3D de uno de los cuatro conjuntos. A escala real: el calibre (79,0 mm, diámetro del pistón), el bulón de 17 mm (manual de servicio 2015), los 3 aros por pistón y la rosca M9 de los pernos de biela. Ilustrativos: el largo de la biela (Yamaha no lo publica, tampoco en el manual de servicio), el diámetro de la muñequilla, la forma de cada pieza y de los aros y los colores. El orden de los pasos sirve para entender las piezas; no es el procedimiento de desmontaje del manual de servicio. La biela es de titanio, partida por fractura (Yamaha).',
     parts: [['f03-10', 'Pistón'], ['f03-11', 'Aros'], ['f03-12', 'Bulón'], ['f03-13', 'Circlips'], ['f03-02', 'Biela y tapa'], ['f03-04', 'Cojinetes'], ['f03-03', 'Pernos de biela'], ['f03-01', 'Muñequilla del cigüeñal']],
     steps: [
       { t: 'Conjunto armado', ids: [], d: 'Así trabaja el conjunto: la explosión empuja el pistón, el bulón lo une a la biela y la biela abraza la muñequilla del cigüeñal. Mueve el control «Separar» o pulsa «Paso ▶» para ver cada pieza.' },
@@ -24,12 +23,10 @@
       { t: 'Paso 7 · Aros', ids: ['f03-11'], d: 'Tres aros por pistón (manual de servicio 2015): el superior, de perfil de barril, y el 2.º, cónico, sellan la compresión; el de engrase, abajo, rasca el aceite de la pared. El catálogo los vende como un juego; su forma dibujada es ilustrativa.' }
     ],
     fit: { h: [150, 400], w: [130, 300], t0: [0, -45, 0], t1: [14, -25, 0], cam: [330, 120, 390], min: 160, pad: 60 },
-    extraHtml: '<span class="dz-seg" role="group" aria-label="Biela que se dibuja"><button class="btn sm" type="button" data-rod="r1s">Tu R1S: acero</button><button class="btn sm" type="button" data-rod="r1">R1: titanio</button></span>',
     build: function (H) {
       var THREE = H.THREE, K = H.K, R = K.BORE / 2, L = K.L, PINR = 8.5, CPR = 16.5, SH = 1.8, BIG = CPR + SH;
-      var rodType = 'r1s'; try { rodType = localStorage.getItem('r1.dzRod') === 'r1' ? 'r1' : 'r1s'; } catch (e) { /* nada */ }
       var M = { piston: H.std(0xd3d7db, 0.9, 0.3), ring: H.std(0x4a4f56, 0.9, 0.35), pin: H.std(0x2c2e33, 0.8, 0.25), clip: H.std(0x9aa1a9, 0.95, 0.3),
-        rod: H.std(ROD[rodType].c, 0.92, ROD[rodType].r), shell: H.std(0xc8b98f, 0.85, 0.32), bolt: H.std(0x5b6067, 0.9, 0.35), crank: H.std(0x9097a0, 0.9, 0.35, 0.35) };
+        rod: H.std(0xa9a596, 0.92, 0.4), shell: H.std(0xc8b98f, 0.85, 0.32), bolt: H.std(0x5b6067, 0.9, 0.35), crank: H.std(0x9097a0, 0.9, 0.35, 0.35) };
       // pistón
       var pis = H.piece('piston', 'f03-10');
       H.mesh(pis, H.lathe([[R - 5, 4], [R - 0.3, 4], [R - 0.3, 7.5], [R - 3.4, 7.5], [R - 3.4, 10.5], [R - 0.3, 10.5], [R - 0.3, 12.8], [R - 3.2, 12.8], [R - 3.2, 14.2], [R - 0.3, 14.2],
@@ -80,7 +77,6 @@
         var m = H.mesh(crk, H.alongX(H.extrude(w, 10)), M.crank); m.position.set(sg * 27, -L, 0);
       });
       return {
-        M: M, rodType: rodType,
         anchors: { 'f03-10': [pis, 0, 22, 0], 'f03-11': [rings[0], 0, 0, R], 'f03-12': [pin, 26, 0, 0], 'f03-13': [clips[1], 0, 8, 0], 'f03-02': [rod, 0, -45, 9],
           'f03-04': [shells[0], 0, -L + BIG, 0], 'f03-03': [bolts[1], 0, -6, 0], 'f03-01': [crk, -22, -L, 0] },
         pose: function (s) {
@@ -94,15 +90,6 @@
           rings.forEach(function (g, i) { g.position.y += 72 * s6 + [74, 54, 34][i] * s7; });
         }
       };
-    },
-    init: function (host, built, H) {
-      function setRod(k) {
-        try { localStorage.setItem('r1.dzRod', k); } catch (e) { /* nada */ }
-        built.M.rod.color.set(ROD[k].c).convertSRGBToLinear(); built.M.rod.roughness = ROD[k].r; H.need();
-        R1.$$('[data-rod]', host).forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-rod') === k ? 'true' : 'false'); });
-      }
-      R1.$$('[data-rod]', host).forEach(function (b) { b.addEventListener('click', function () { setRod(b.getAttribute('data-rod')); }); });
-      setRod(built.rodType);
     }
   });
 })();

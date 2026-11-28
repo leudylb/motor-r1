@@ -65,7 +65,6 @@
       '<div class="gauge"><div class="k">Vueltas del árbol de levas por segundo</div><div class="v" id="gCam">–</div><div class="f">calculado: rpm ÷ 60 ÷ 2 <span class="tag calculado">Calculado</span></div></div>' +
       '</div>' +
       '<p class="small" id="rpmZone"></p>' +
-      '<p class="r1s"><b>En tu R1S:</b> el corte de encendido llega antes. Las pruebas de prensa lo midieron alrededor de 12 200 rpm (otras dicen 12 000 a 12 650). La zona roja de 14 000 rpm es la del manual de la R1. <span class="src">Fuente: ' + R1.srcLine(['p-cw-sibling2016', 'p-autotrader-r1s', 'p-motorcyclist-r1s']) + '</span></p>' +
       '</div>' +
       '<div class="card" style="margin-top:12px">' +
       '<h2 style="margin:0 0 4px;font-family:var(--display)">¿Por qué suena distinto el crossplane?</h2>' +
@@ -100,7 +99,7 @@
       '<div class="gauge"><div class="k">Eje secundario de la caja</div><div class="v" id="tOut">–</div><div class="f">campana ÷ relación de la marcha <span class="tag calculado">Calculado</span></div></div>' +
       '<div class="gauge"><div class="k">Rueda trasera</div><div class="v" id="tWh">–</div><div class="f">eje secundario ÷ 2,563 <span class="tag calculado">Calculado</span></div></div>' +
       '<div class="gauge"><div class="k">Velocidad teórica</div><div class="v" id="tKmh">–</div><div class="f">rueda × 2,013 m (neumático 190/55ZR17 de la R1) <span class="tag calculado">Calculado</span></div></div>' +
-      '</div><p class="small">La velocidad es teórica: no tiene en cuenta que el neumático se estira a alta velocidad ni que patina. La circunferencia sale del tamaño del neumático: 17 × 25,4 + 2 × 190 × 0,55 = 640,8 mm de diámetro. El tamaño del neumático de la R1S no está confirmado.</p>';
+      '</div><p class="small">La velocidad es teórica: no tiene en cuenta que el neumático se estira a alta velocidad ni que patina. La circunferencia sale del tamaño del neumático: 17 × 25,4 + 2 × 190 × 0,55 = 640,8 mm de diámetro.</p>';
     gc.innerHTML = gh; host.insertBefore(gc, host.children[1]);
     function updT() {
       T.rpm = rpm;

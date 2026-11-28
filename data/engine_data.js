@@ -133,5 +133,5 @@ window.R1_ENGINE = [
 {"seccion":"General","dato":"Relación de compresión 2014 → 2015","valor":"12,7 → 13,0","unidad":"","anos":"2015","fuente":"y-ymtr2015","confianza":"Oficial Yamaha","notas":""},
 {"seccion":"Culata","dato":"Masa equivalente del tren de válvulas","valor":"Unos 20 % menos (balancines de dedo frente a empujadores)","unidad":"","anos":"2015","fuente":"y-ymtr2015","confianza":"Oficial Yamaha","notas":""},
 {"seccion":"Embrague y caja","dato":"Ventanas de enganche","valor":"Pasantes en lugar de ciegas, para aligerar los engranajes","unidad":"","anos":"2015","fuente":"y-ymtr2015","confianza":"Oficial Yamaha","notas":""},
-{"seccion":"General","dato":"Tornillos de las tapas del motor","valor":"De aluminio en la R1 (antes de acero); tubos del refrigerante de resina y aluminio","unidad":"","anos":"2015","fuente":"y-ymtr2015; p-motorcyclist-r1s","confianza":"Oficial Yamaha","notas":"En la R1S los tornillos de las tapas son de acero (prensa)."}
+{"seccion":"General","dato":"Tornillos de las tapas del motor","valor":"De aluminio en la R1 (antes de acero); tubos del refrigerante de resina y aluminio","unidad":"","anos":"2015","fuente":"y-ymtr2015","confianza":"Oficial Yamaha","notas":""}
 ];

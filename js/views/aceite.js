@@ -84,7 +84,7 @@
         { id: 'f08-05', side: 'R', x: 640, y: 444, text: 'Cadena de la bomba', anchor: function () { return [470, 442]; } },
         { id: 'f16-33', side: 'R', x: 640, y: 492, text: 'Mirilla de nivel', anchor: function () { return [580, 500]; } },
         { id: 'f10-09', side: 'R', x: 640, y: 522, text: 'Placa deflectora', anchor: function () { return [540, 507]; } },
-        { id: 'f10-06', side: 'R', x: 640, y: 556, text: 'Cárter de aceite\n(R1: magnesio · R1S: aluminio)', anchor: function () { return [558, 560]; } },
+        { id: 'f10-06', side: 'R', x: 640, y: 556, text: 'Cárter de aceite\n(magnesio)', anchor: function () { return [558, 560]; } },
         { id: 'f16-01', side: 'R', x: 640, y: 152, text: 'Cárter del motor', anchor: function () { return [590, 150]; } }
       ]);
     },

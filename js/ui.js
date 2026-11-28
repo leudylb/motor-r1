@@ -125,7 +125,7 @@
   function done() { document.body.classList.remove('printing'); area.innerHTML = ''; }
   R1.printPart = function (kind) {
     var src = kind === 'plan' ? document.querySelector('.planner') : kind === 'guia' ? (R1._printFrom && R1._printFrom.closest('details.guide')) : (kind === 'shims' || kind === 'tool') ? (R1._printFrom && R1._printFrom.closest('.tool-card')) : document.getElementById('ficha'); if (!src) return;
-    var head = '<p class="print-head">Motor Yamaha YZF-R1 2015-2019 · tu R1S 2017 · ' + (kind === 'plan' ? 'Plan de mantenimiento' : kind === 'guia' ? 'Guía de mantenimiento' : kind === 'shims' ? 'Holgura de válvulas y pastillas' : kind === 'tool' ? 'Comprobación de medidas' : 'Ficha de pieza') + ' · ' + new Date().toLocaleDateString('es') + '</p>';
+    var head = '<p class="print-head">Motor Yamaha YZF-R1 2015-2019 · ' + (kind === 'plan' ? 'Plan de mantenimiento' : kind === 'guia' ? 'Guía de mantenimiento' : kind === 'shims' ? 'Holgura de válvulas y pastillas' : kind === 'tool' ? 'Comprobación de medidas' : 'Ficha de pieza') + ' · ' + new Date().toLocaleDateString('es') + '</p>';
     area.innerHTML = head + src.outerHTML +
       '<p class="print-foot">Guía de estudio hecha con el catálogo de piezas 2015, el manual de servicio 2015, el manual de torques 2015-2019 y los manuales del propietario. No reemplaza al manual de servicio.</p>';
     var srcIn = R1.$$('input', src), cpIn = R1.$$('input', area);   // los valores escritos no viajan en outerHTML

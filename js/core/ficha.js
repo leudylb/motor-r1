@@ -50,13 +50,6 @@
     acts.push('<button class="btn sm" type="button" data-print="ficha">Imprimir o guardar PDF</button>');
     h.push('<div class="ficha-acts">' + acts.join('') + '</div>');
     h.push('<p>' + R1.esc(p.funcion) + (p.funcionTipo === 'por tipo de pieza' ? ' <span class="small">(explicación general de este tipo de pieza)</span>' : '') + '</p>');
-    var yr = window.R1_R1S && window.R1_R1S.anoModelo;
-    var r1s = window.R1_R1S && (window.R1_R1S.partes[id] || []).filter(function (d) { return R1.appliesYear(d.anos, yr); });
-    if (r1s && r1s.length) {
-      h.push('<div class="r1s"><b>En tu R1S' + (yr ? ' ' + yr : '') + ':</b><ul style="margin:4px 0 0;padding-left:18px">' + r1s.map(function (d) {
-        return '<li>' + R1.esc(d.texto) + (d.anos ? ' <span class="src">Años: ' + R1.esc(d.anos) + '</span>' : '') + '<span class="src">Fuente: ' + srcLine(d.fuente) + '</span></li>';
-      }).join('') + '</ul></div>');
-    }
     h.push('<table class="facts"><tbody>');
     h.push('<tr><td>Número de pieza</td><td class="val">' + R1.esc(p.numeroPieza) + ' <span class="tag manual">Manual</span></td></tr>');
     h.push('<tr><td>Cantidad por moto</td><td class="val">' + R1.esc(p.cantidad) + '</td></tr>');

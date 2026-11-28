@@ -1,4 +1,4 @@
-/* Buscador de piezas: por nombre (español o catálogo), número de pieza (también de la R1S), figura o id.
+/* Buscador de piezas: por nombre (español o catálogo), número de pieza, figura o id.
    Al elegir una pieza se abre su ficha; desde la ficha se puede ir al 3D o a los cortes donde aparece. */
 (function () {
   'use strict';
@@ -7,11 +7,9 @@
   function digits(s) { return norm(s).replace(/[^0-9a-z]/g, ''); }
 
   // índice de búsqueda
-  var r1s = (window.R1_R1S && window.R1_R1S.partes) || {};
   var IDX = (window.R1_PARTS || []).map(function (p) {
-    var extra = (r1s[p.id] || []).map(function (d) { return d.texto; }).join(' ');
-    var nums = [p.numeroPieza].concat(p.variantes || []).concat((extra.match(/[0-9A-Z]{3}-[0-9A-Z]{5}(?:-[0-9A-Z]{2}){0,2}/g) || []));
-    return { p: p, name: norm(p.nombre), cat: norm(p.nombreCatalogo), nums: nums.map(digits), fig: 'fig ' + p.figura + ' ref ' + p.ref, r1s: extra ? 1 : 0 };
+    var nums = [p.numeroPieza].concat(p.variantes || []);
+    return { p: p, name: norm(p.nombre), cat: norm(p.nombreCatalogo), nums: nums.map(digits), fig: 'fig ' + p.figura + ' ref ' + p.ref };
   });
 
   // vistas (cortes) donde aparece cada pieza
@@ -96,8 +94,7 @@
         var in3d = R1.map3d && R1.map3d.has(p.id), nv = R1.viewsFor(p.id).length;
         var o = R1.h('div', { class: 'qitem', role: 'option', id: 'qopt' + i, 'aria-selected': 'false' },
           '<b>' + R1.esc(p.nombre) + '</b><span class="qmeta">fig. ' + p.figura + ' · ref. ' + R1.esc(p.ref) + ' · ' + R1.esc(p.numeroPieza) +
-          (in3d ? ' · <span class="tag web">3D</span>' : '') + (nv ? ' · <span class="tag manual">corte</span>' : '') +
-          ((r1s[p.id] || []).length ? ' · <span class="tag ilustrativo">R1S</span>' : '') + '</span>');
+          (in3d ? ' · <span class="tag web">3D</span>' : '') + (nv ? ' · <span class="tag manual">corte</span>' : '') + '</span>');
         o.addEventListener('mousedown', function (ev) { ev.preventDefault(); pick(p); });
         box.appendChild(o);
       });

@@ -103,37 +103,6 @@
   $('#closeFicha').addEventListener('click', function () { $('#side').classList.remove('open'); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('#side').classList.remove('open'); });
 
-  // ---------- aviso R1S con sus diferencias generales
-  var gen = (window.R1_R1S && window.R1_R1S.general) || [];
-  if (gen.length) {
-    var note = $('#r1sNote');
-    var btn = R1.h('button', { class: 'btn sm', type: 'button', 'aria-expanded': 'false', style: 'margin-left:6px' }, 'Ver diferencias de la R1S');
-    var list = R1.h('ul', { style: 'margin:6px 0 0;padding-left:18px' }); list.hidden = true;
-    list.innerHTML = gen.map(function (d) { return '<li>' + R1.esc(d.texto) + '<span class="src">Fuente: ' + R1.srcLine(d.fuente) + '</span></li>'; }).join('');
-    btn.addEventListener('click', function () { list.hidden = !list.hidden; btn.setAttribute('aria-expanded', String(!list.hidden)); btn.textContent = list.hidden ? 'Ver diferencias de la R1S' : 'Ocultar diferencias'; });
-    note.appendChild(btn); note.appendChild(list);
-    var b3 = R1.h('button', { class: 'btn sm primary', type: 'button', style: 'margin-left:6px' }, 'Ver en el 3D lo que cambia');
-    b3.addEventListener('click', function () { R1.showR1SDiff(); });
-    note.appendChild(b3);
-  }
-
-  // ---------- modo «tu R1S»: resalta en el 3D las piezas que cambian frente a la R1 y explica cada una
-  R1.showR1SDiff = function () {
-    var D = window.R1_R1S; if (!D || !R1.map3d) return;
-    var yr = D.anoModelo, ids = Object.keys(D.partes).filter(function (id) {
-      return (D.partes[id] || []).some(function (d) { return R1.appliesYear(d.anos, yr) && !/^Mism[oa]s? /.test(d.texto); });
-    });
-    var drawn = ids.filter(function (id) { return R1.map3d.has(id); });
-    R1.showSection('mapa');
-    var html = '<p style="margin:0 0 6px">' + drawn.length + ' de ' + ids.length + ' piezas distintas en tu R1S ' + yr + ' están en el 3D, resaltadas. Toca una para su ficha.</p><ul class="r1s-diff">' +
-      ids.map(function (id) {
-        var p = R1.part(id), d = (D.partes[id] || []).filter(function (x) { return R1.appliesYear(x.anos, yr); })[0];
-        return '<li><button class="chip" type="button" data-pid="' + id + '">' + R1.esc(p ? p.nombre : id) + '</button>' + (R1.map3d.has(id) ? '' : ' <span class="src" style="display:inline">(no dibujada)</span>') +
-          '<div class="small">' + R1.esc(d ? d.texto : '') + '</div></li>';
-      }).join('') + '</ul>';
-    setTimeout(function () { if (!(R1.map3d.task && R1.map3d.task('Lo que cambia en tu R1S ' + yr, drawn, html))) R1.map3d.highlightParts(drawn); }, 40);
-  };
-
   // ---------- ir desde una ficha al 3D o a un corte
   R1.goTo3D = function (id) {
     R1.showSection('mapa');
@@ -144,11 +113,6 @@
 
   // ---------- inicio
   if (R1.initMap3d) R1.initMap3d($('#map3d'));
-  (function () {   // botón del modo «tu R1S» en la leyenda del mapa
-    var lg = $('#mapLegend'); if (!lg || !window.R1_R1S) return;
-    var c = R1.h('button', { class: 'chip r1s-chip', type: 'button' }, '🏍 Tu R1S: qué cambia');
-    c.addEventListener('click', function () { R1.showR1SDiff(); }); lg.appendChild(c);
-  })();
   try { var v = localStorage.getItem('r1.view'); if (v && window.R1_VIEWS[v]) current.view = v; } catch (e) { /* nada */ }
   R1.showSection('mapa');
   if (R1.initSearch) R1.initSearch();

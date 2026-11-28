@@ -15,7 +15,7 @@
       '<div class="av-code" aria-live="polite"></div>' +
       '<details class="small" style="margin-top:6px"><summary style="cursor:pointer">Ver todos los códigos (' + A.codigos.length + ')</summary><table class="tbl"><tbody>' +
       A.codigos.map(function (c) { return '<tr><td><b>' + c[0] + '</b></td><td>' + R1.esc(c[1]) + '</td></tr>'; }).join('') + '</tbody></table></details>' +
-      '<span class="src">Fuente: ' + R1.srcLine(A.fuente, '9-1 a 9-7') + '. Códigos de la R1/R1M 2015; en tu R1S 2017 pueden variar.</span>';
+      '<span class="src">Fuente: ' + R1.srcLine(A.fuente, '9-1 a 9-7') + '. Códigos de la R1/R1M 2015.</span>';
     host.insertBefore(card, host.querySelector('.guides') || null);
     var out = card.querySelector('.av-out');
     function show(id) {

@@ -23,14 +23,13 @@ body{-webkit-font-smoothing:antialiased}
 ::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
 
 /* ---------- superficies */
-.card,.hero,.r1s,.searchbar input,.qres,.map-card,.gl-pop,.stats div,.gauge,.torque,.pl-item,.gl-item{border-color:var(--line-soft)}
+.card,.hero,.searchbar input,.qres,.map-card,.gl-pop,.stats div,.gauge,.torque,.pl-item,.gl-item{border-color:var(--line-soft)}
 .card{border-radius:var(--r-lg);box-shadow:var(--shadow-1);padding:16px 18px;transition:box-shadow .3s var(--ease-out),transform .3s var(--ease-out)}
 .hero{border-radius:var(--r-xl);box-shadow:var(--shadow-1);padding:28px 28px 22px}
 .hero::after{border-width:22px;opacity:.8}
 .stats div{border-radius:var(--r-md);box-shadow:0 1px 2px rgba(16,30,50,.04);transition:transform .25s var(--ease-out),box-shadow .25s var(--ease-out)}
 .stats div:hover{transform:translateY(-3px);box-shadow:var(--shadow-1)}
 svg.draw,.map3d{border-radius:var(--r-lg);border-color:var(--line-soft);box-shadow:var(--shadow-1)}
-.r1s{border-radius:var(--r-md);border-width:1px;box-shadow:var(--shadow-1)}
 .note{border-radius:var(--r-sm);border-left-width:5px}
 .torque,.pl-item,.gl-item,.gauge{border-radius:var(--r-md)}
 .pl-item{border-left-width:6px;transition:transform .2s var(--ease-out),box-shadow .2s var(--ease-out)}
@@ -248,12 +247,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;padding:3px 8px;border
 .vid-modal.kb-modal{width:min(560px,calc(100vw - 32px));max-width:560px}
 .kb-modal .vm-in{max-width:none}
 @media (prefers-reduced-motion:reduce){.sec-in{animation:none}}
-/* modo tu R1S */
 .map-card{max-height:min(70%,420px);overflow:auto}
-.r1s-diff{list-style:none;margin:0;padding:0}
-.r1s-diff li{padding:6px 0;border-top:1px solid var(--line-soft,var(--line))}
-.r1s-diff .small{margin:3px 0 0}
-.r1s-chip{background:var(--warn-soft);border-color:var(--warn)}
 /* quiz */
 .quiz-modes{display:flex;gap:10px;flex-wrap:wrap}
 .quiz-modes .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:58px;padding:10px 16px}

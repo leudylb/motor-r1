@@ -113,7 +113,7 @@
     SECONDARY: 41 / 16,  // 2,563
     TEETH: { 1: [15, 39], 2: [17, 37], 3: [19, 35], 4: [19, 30], 5: [21, 29], 6: [24, 30] }, // [piñón, conducido]
     // Circunferencia de la rueda trasera: CALCULADO con el neumático 190/55ZR17 de la R1 (manual 2018, pág. 9-2);
-    // el de la R1S no está confirmado. Diámetro = 17 × 25,4 + 2 × 190 × 0,55 = 640,8 mm.
+    // Diámetro = 17 × 25,4 + 2 × 190 × 0,55 = 640,8 mm.
     WHEEL_C: Math.PI * (17 * 25.4 + 2 * 190 * 0.55) / 1000,
     subs: []
   };

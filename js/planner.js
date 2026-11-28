@@ -98,7 +98,7 @@
         '<button class="btn sm" type="button" id="plClear">Borrar historial</button><button class="btn sm" type="button" data-print="plan">Imprimir o guardar PDF</button></div>'];
       if (!K) h.push('<p class="note">Escribe los km actuales para ver tu plan.</p>');
       else {
-        h.push('<p class="note">Tabla del manual del propietario de la R1 (2015, 2018 y 2019). La de la R1S 2017 no se pudo consultar; las tareas del motor coinciden en los tres manuales consultados.</p>');
+        h.push('<p class="note">Tabla del manual del propietario de la R1 (2015, 2018 y 2019). Las tareas del motor coinciden en los tres manuales.</p>');
         late = late.filter(function (r) { return r.it.kmEvery !== 800; });
         if (late.length) h.push('<h3 class="pl-h late">Atrasado (' + late.length + ')</h3><ul class="pl-list">' + late.map(itemHtml).join('') + '</ul>');
         if (next.length) h.push('<h3 class="pl-h">Próximo servicio: a los ' + R1.fmtInt(nextKm) + ' km (faltan ' + R1.fmtInt(nextKm - K) + ' km)</h3><ul class="pl-list">' + next.map(itemHtml).join('') + '</ul>');
@@ -122,7 +122,7 @@
       R1.$$('[data-pid]', card).forEach(function (b) { b.addEventListener('click', function () { R1.openFicha(b.getAttribute('data-pid')); }); });
       card.querySelector('#plExport').addEventListener('click', function () {
         var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' }));
-        a.download = 'mantenimiento-r1s.json'; document.body.appendChild(a); a.click(); a.remove();
+        a.download = 'mantenimiento-r1.json'; document.body.appendChild(a); a.click(); a.remove();
       });
       card.querySelector('#plImport').addEventListener('change', function (e) {
         var f = e.target.files[0]; if (!f) return; var rd = new FileReader();
