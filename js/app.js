@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R1 = window.R1, $ = R1.$, $$ = R1.$$, C = R1.clock, K = R1.K;
-  var VIEW_ORDER = ['ciclo', 'crossplane', 'distribucion', 'valvulas', 'bloque', 'aceite', 'refrigeracion', 'embrague', 'caja', 'aire', 'arranque', 'despiece', 'despiece_valvula', 'despiece_embrague', 'despiece_bomba'];
+  var VIEW_ORDER = ['ciclo', 'crossplane', 'distribucion', 'valvulas', 'bloque', 'aceite', 'refrigeracion', 'embrague', 'caja', 'aire', 'arranque', 'despiece', 'despiece_valvula', 'despiece_embrague', 'despiece_bomba', 'caja3d'];
   var current = { sec: 'mapa', view: 'ciclo', mounted: null };
 
   // ---------- controles del cigüeñal

@@ -118,6 +118,15 @@
       return m;
     }
     var P = {}; // referencias a piezas en movimiento
+    // ---- cilindros inclinados hacia delante: unos 33° respecto del fondo del cárter de aceite, medidos sobre el dibujo
+    // lateral del manual de servicio 2015 (pág. 2-39: del centro del cigüeñal al punto medio de los árboles de levas). APROXIMADO.
+    var TILT = rad(33);
+    var TG = new THREE.Group(); TG.rotation.x = TILT; scene.add(TG); P.tilt = TG;
+    function smooth(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+    function tiltPt(v, w) { if (!w) return v; var a = TILT * w, y = v.y, z = v.z; v.y = y * Math.cos(a) - z * Math.sin(a); v.z = y * Math.sin(a) + z * Math.cos(a); return v; }
+    function wH(y) { return smooth((y - 20) / 125); }                   // colectores: se doblan desde la culata hasta abajo
+    function wY(y) { return smooth((y - 40) / 110); }                    // 0 en el cárter, 1 desde la culata
+    var DZF = 45;                                                        // radiador y ventiladores adelantados 45 mm para dejar sitio a la culata inclinada (ilustrativo)
     function rubber(m) { m.userData.mSys.metalness = 0; m.userData.mSys.roughness = 0.85; return m; }
     function rbox(w, h, d, r) { return THREE.RoundedBoxGeometry ? new THREE.RoundedBoxGeometry(w, h, d, 4, r || 10) : new THREE.BoxGeometry(w, h, d); }
     // engranaje con su numero de dientes (radio primitivo r), extruido a lo largo del eje X
@@ -227,6 +236,7 @@
     var cspr = add(gearGeo(12, 18, 8), 'distribucion', 'f03-05', crank); cspr.position.x = CHX;
     var pts = [new THREE.Vector3(CHX, -22, 0), new THREE.Vector3(CHX, 40, -44), new THREE.Vector3(CHX, CAMY - 20, -CAMZ - 40), new THREE.Vector3(CHX, CAMY + 38, -CAMZ),
       new THREE.Vector3(CHX, CAMY + 38, CAMZ), new THREE.Vector3(CHX, CAMY - 20, CAMZ + 40), new THREE.Vector3(CHX, 40, 30), new THREE.Vector3(CHX, -10, 18)];
+    pts.forEach(function (v) { tiltPt(v, wY(v.y)); });
     var chainCurve = new THREE.CatmullRomCurve3(pts, true);
     add(new THREE.TubeGeometry(chainCurve, 120, 3.2, 6, true), 'distribucion', 'f05-03');
     var ten = add(new THREE.BoxGeometry(12, 26, 40), 'distribucion', 'f05-04'); ten.position.set(CHX + 8, 100, -78);
@@ -242,15 +252,15 @@
     rubber(add(new THREE.TubeGeometry(hoseO, 20, 5, 6, false), 'aceite', 'f09-06'));
     var hoseO2 = new THREE.CatmullRomCurve3([new THREE.Vector3(90, -12, 165), new THREE.Vector3(30, -60, 140), new THREE.Vector3(-80, -70, 140)]);
     rubber(add(new THREE.TubeGeometry(hoseO2, 20, 5, 6, false), 'aceite', 'f09-09'));
-    var radM = add(rbox(W + 20, 190, 18, 6), 'refrigeracion', 'f07-12', null, true); radM.position.set(0, 140, 210); radM.rotation.x = -0.22;
-    var cap = add(new THREE.CylinderGeometry(14, 14, 12, 14), 'refrigeracion', 'f07-21'); cap.position.set(-150, 248, 232);
-    [['f07-13', -95], ['f07-14', 95]].forEach(function (f) { var fan = add(new THREE.CylinderGeometry(62, 62, 10, 24), 'refrigeracion', f[0], null, true); fan.rotation.x = Math.PI / 2 - 0.22; fan.position.set(f[1], 140, 190); P[f[0]] = fan; });
+    var radM = add(rbox(W + 20, 190, 18, 6), 'refrigeracion', 'f07-12', null, true); radM.position.set(0, 140, 210 + DZF); radM.rotation.x = -0.22;
+    var cap = add(new THREE.CylinderGeometry(14, 14, 12, 14), 'refrigeracion', 'f07-21'); cap.position.set(-150, 248, 232 + DZF);
+    [['f07-13', -95], ['f07-14', 95]].forEach(function (f) { var fan = add(new THREE.CylinderGeometry(62, 62, 10, 24), 'refrigeracion', f[0], null, true); fan.rotation.x = Math.PI / 2 - 0.22; fan.position.set(f[1], 140, 190 + DZF); P[f[0]] = fan; });
     var wpump = add(new THREE.CylinderGeometry(36, 36, 30, 20), 'refrigeracion', 'f06-01'); wpump.rotation.z = Math.PI / 2; wpump.position.set(-W / 2 - 18, -40, 40);
     var therm = add(new THREE.BoxGeometry(40, 30, 30), 'refrigeracion', 'f07-03'); therm.position.set(-60, 200, 100);
     var tank = add(new THREE.BoxGeometry(50, 60, 40), 'refrigeracion', 'f07-31'); tank.position.set(W / 2 + 40, 60, 150);
-    var hTop = new THREE.CatmullRomCurve3([new THREE.Vector3(-60, 200, 115), new THREE.Vector3(-90, 230, 170), new THREE.Vector3(-150, 225, 205)]);
+    var hTop = new THREE.CatmullRomCurve3([tiltPt(new THREE.Vector3(-60, 200, 115), 1), new THREE.Vector3(-110, 215, 200), new THREE.Vector3(-150, 225, 205 + DZF)]);
     rubber(add(new THREE.TubeGeometry(hTop, 20, 9, 8, false), 'refrigeracion', 'f07-11'));
-    var hBot = new THREE.CatmullRomCurve3([new THREE.Vector3(-150, 60, 225), new THREE.Vector3(-230, 0, 150), new THREE.Vector3(-W / 2 - 18, -40, 60)]);
+    var hBot = new THREE.CatmullRomCurve3([new THREE.Vector3(-150, 60, 225 + DZF), new THREE.Vector3(-230, 0, 160), new THREE.Vector3(-W / 2 - 18, -40, 60)]);
     rubber(add(new THREE.TubeGeometry(hBot, 24, 9, 8, false), 'refrigeracion', 'f07-19'));
     // partículas de flujo (no seleccionables)
     // textura de gota brillante (centro claro y borde suave) y de bocanada de humo
@@ -269,7 +279,7 @@
       return new THREE.CanvasTexture(c);
     })();
     function flow(points, color, n, size) {
-      var curve = new THREE.CatmullRomCurve3(points.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); }), true);
+      var curve = new THREE.CatmullRomCurve3(points.map(function (p) { var v = new THREE.Vector3(p[0], p[1], p[2]); if (v.z > 150) v.z += DZF; else tiltPt(v, wY(v.y)); return v; }), true);
       var dots = [];
       for (var i = 0; i < n; i++) {
         var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: color, transparent: true, depthTest: false, depthWrite: false, opacity: 0.95 }));
@@ -315,7 +325,7 @@
     XC.forEach(function (x) {
       var tb = add(new THREE.CylinderGeometry(22, 22, 50, 16), 'admision', 'f12-01'); tb.position.set(x, 228, -62); tb.rotation.x = -0.35;
       var fun = add(new THREE.CylinderGeometry(28, 20, 34, 16, 1, true), 'admision', 'f11-15'); fun.position.set(x, 268, -72); fun.rotation.x = -0.35; fun.material.side = THREE.DoubleSide;
-      var hdr = new THREE.CatmullRomCurve3([new THREE.Vector3(x, 175, 70), new THREE.Vector3(x * 0.9, 150, 150), new THREE.Vector3(x * 0.6, 40, 175), new THREE.Vector3(x * 0.25, -120, 150), new THREE.Vector3(x * 0.1, -170, 60)]);
+      var hdr = new THREE.CatmullRomCurve3([new THREE.Vector3(x, 175, 70), new THREE.Vector3(x * 0.9, 150, 150), new THREE.Vector3(x * 0.6, 40, 175), new THREE.Vector3(x * 0.25, -120, 150), new THREE.Vector3(x * 0.1, -170, 60)].map(function (v) { return tiltPt(v, wH(v.y)); }));
       add(new THREE.TubeGeometry(hdr, 30, 14, 10, false), 'escape', 'f15-01');
     });
     var cham = add(rbox(180, 60, 160, 20), 'escape', 'f15-02'); cham.position.set(0, -190, -10);
@@ -355,7 +365,7 @@
     }
     // pulsos de gas caliente: de la lumbrera de escape de cada cilindro, por el colector 4-2-1, hasta el silenciador (recorrido ILUSTRATIVO)
     FX.gas = XC.map(function (x) {
-      var cur = new THREE.CatmullRomCurve3([[x, 160, 70], [x, 120, 150], [x * 0.75, 30, 182], [x * 0.35, -110, 160], [0, -180, 40], [30, -195, -110], [60, -200, -200], [60, -200, -292]].map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }));
+      var cur = new THREE.CatmullRomCurve3([[x, 160, 70], [x, 120, 150], [x * 0.75, 30, 182], [x * 0.35, -110, 160], [0, -180, 40], [30, -195, -110], [60, -200, -200], [60, -200, -292]].map(function (q) { return tiltPt(new THREE.Vector3(q[0], q[1], q[2]), wH(q[1])); }));
       var ds = []; for (var k = 0; k < 6; k++) { var g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff7a2a, transparent: true, depthTest: false, depthWrite: false, opacity: 0 })); g.renderOrder = 7; g.visible = false; scene.add(g); ds.push(g); }
       return { cur: cur, ds: ds };
     });
@@ -492,7 +502,7 @@
           swap(ms, 'shaft_main', true); swap(ds, 'shaft_drive', true);
           if (swap(P.drum, 'drum', true)) { /* el giro del tambor lo pone pose() */ }
           [['fork1', 'f21-03'], ['fork2', 'f21-04'], ['fork3', 'f21-05'], ['forkbar', 'f21-06']].forEach(function (f) { var gg = geoOf(f[0]); if (gg) add(gg, 'caja', f[1]); });
-          var hg = geoOf('headers'); if (hg) { byPart('f15-01').forEach(function (m) { m.userData.retired = true; }); add(hg, 'escape', 'f15-01'); }
+          var hg = geoOf('headers'); if (hg) { var hp = hg.attributes.position, hv = new THREE.Vector3(); for (var hi = 0; hi < hp.count; hi++) { hv.fromBufferAttribute(hp, hi); tiltPt(hv, wH(hv.y)); hp.setXYZ(hi, hv.x, hv.y, hv.z); } hp.needsUpdate = true; hg.computeVertexNormals(); byPart('f15-01').forEach(function (m) { m.userData.retired = true; }); add(hg, 'escape', 'f15-01'); }
           swap(cham, 'chamber'); swap(sil, 'silencer', true);
           byPart('f12-01').forEach(function (m) { swap(m, 'tbody'); });
           byPart('f11-15').forEach(function (m) { swap(m, 'funnel'); });
@@ -570,7 +580,7 @@
           var fc = geoOf('fillercap'); if (fc) { var f1 = add(fc, 'embrague', 'f17-17'); f1.position.set(W / 2 + 64, 30, -95); }
           FRONT['f21-03'] = 0;
           for (var k = firstNew; k < meshes.length; k++) meshes[k].userData.detailOnly = true;
-          modelsState = 'ready'; applyGfx();
+          modelsState = 'ready'; P.applyTilt(); applyGfx();
         }, function () { modelsState = 'failed'; setGfxLabel(); });
       } catch (e) { modelsState = 'failed'; setGfxLabel(); }
     }
@@ -609,7 +619,7 @@
     }
     function pose(phi) {
       var a = rad(R1.wrap(phi, 360));
-      P.crank.rotation.x = a;
+      P.crank.rotation.x = a + TILT;
       P.bal.rotation.x = -a;
       P.cams.forEach(function (g) { g.rotation.x = a / 2; });
       P.cyl.forEach(function (o) {
@@ -911,13 +921,15 @@
       else { shellMode = 'cerrado'; xb.textContent = SHM[shellMode]; }
       if (k === 'culata') meshes.forEach(function (m) { if (m.userData.sys === 'admision') m.userData.seqHidden = true; });
       paint(); if (k === 'culata') cv.visible = false;
+      (k === 'culata' ? TG : scene).add(seqGroup);
       S.pernos.forEach(function (b) {
         var mk = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({ color: 0x9aa6b2, depthTest: false })); mk.renderOrder = 9;
         mk.position.fromArray(b.p); seqGroup.add(mk); b.mk = mk;
         var sp = numSprite(b.n); sp.position.fromArray(b.p); sp.position.y += 16; seqGroup.add(sp);
       });
       seqState = { k: k, paso: 0, n: 1, fin: false };
-      seqPanel.hidden = false; R1.map3d.view(S.cam, S.target); seqDraw();
+      var tgt = S.target; if (k === 'culata') { var tv = tiltPt(new THREE.Vector3().fromArray(S.target), 1); tgt = tv.toArray(); }
+      seqPanel.hidden = false; R1.map3d.view(S.cam, tgt); seqDraw();
     }
     var exWrap = R1.h('span', { class: 'chip ex-ctl' }, '<button type="button" class="ex-btn" aria-pressed="false">Despiezar</button><input type="range" min="0" max="1" step="0.01" value="0" aria-label="Separación del despiece">');
     var exBtn = exWrap.querySelector('button'), exRg = exWrap.querySelector('input');
@@ -943,9 +955,22 @@
     var rb = R1.h('button', { class: 'chip', type: 'button' }, 'Vista inicial');
     rb.addEventListener('click', function () { R1.map3d.view([640, 420, 780], [0, 40, 0]); });
     lg.appendChild(rb);
-    R1.$('#mapNote').innerHTML = '<b>Escala:</b> calibre (79,0 mm) y carrera (50,9 mm) son reales. La separación entre cilindros, las alturas del bloque, la culata y el cárter, el largo de la biela, los piñones, la cadena y la posición del eje compensador son <b>aproximados (ilustrativo)</b>. Los cilindros se dibujan verticales. Las piezas de aceite y refrigeración (fase 2), el embrague y la caja (fase 3), la admisión, el escape y el arranque (fase 4) y el recorrido de los flujos están en posiciones <b>ilustrativas</b> (los dientes de los engranajes sí son reales): el orden de cada circuito sigue los diagramas del manual de servicio 2015 (págs. 2-35 y 2-51), pero el trazado dibujado es aproximado. En <b>aspecto real</b>, los colores y acabados (aluminio, acero, goma, tono de calor del escape) son <b>ilustrativos</b>; el escape se pinta con un tono de calor ilustrativo. En la vista <b>en corte</b> se ocultan las piezas delanteras (radiador, colectores) para ver el interior. Los <b>efectos</b> (explosiones, gas caliente, humo y colores de aceite y refrigerante: azul frío, rojo caliente) son <b>ilustrativos</b>: el momento de cada explosión sigue el ciclo de cada cilindro y el orden 1-3-2-4, que sale del <b>manual de servicio 2015</b> (secuencia de PMS de compresión, págs. 3-7 y 3-8).';
+    function tiltable(u) {
+      var KEEP = { 'f05-03': 1, 'f03-05': 1, 'f11-06': 1, 'f11-30': 1, 'f13-02': 1, 'f14-01': 1, 'f11-10': 1 };
+      if (KEEP[u.part]) return false;
+      return u.sys === 'culata' || u.sys === 'distribucion' || u.sys === 'admision' || { 'f02-01': 1, 'f03-10': 1, 'f03-02': 1, 'f07-03': 1, 'f07-04': 1 }[u.part] === 1;
+    }
+    function applyTilt() {
+      meshes.forEach(function (m) { var u = m.userData; if (u.tilted) return; u.tilted = true; if (m.parent === scene && tiltable(u)) TG.add(m); });
+      P.cams.forEach(function (g) { if (g.parent !== TG) TG.add(g); });
+      FX.flash.forEach(function (f) { TG.add(f.core); TG.add(f.halo); }); FX.lights.forEach(function (l) { TG.add(l); }); (FX.gas3 || []).forEach(function (g) { TG.add(g); });
+      // radiador y ventiladores en su forma detallada: misma posición adelantada (las mallas ya estaban colocadas)
+    }
+    P.applyTilt = applyTilt;
+    R1.$('#mapNote').innerHTML = '<b>Escala:</b> calibre (79,0 mm) y carrera (50,9 mm) son reales. La separación entre cilindros, las alturas del bloque, la culata y el cárter, el largo de la biela, los piñones, la cadena y la posición del eje compensador son <b>aproximados (ilustrativo)</b>. Los cilindros van <b>inclinados unos 33° hacia delante</b>: ángulo medido sobre el dibujo lateral del manual de servicio 2015 (pág. 2-39), <b>aproximado</b>. Las piezas de aceite y refrigeración (fase 2), el embrague y la caja (fase 3), la admisión, el escape y el arranque (fase 4) y el recorrido de los flujos están en posiciones <b>ilustrativas</b> (los dientes de los engranajes sí son reales): el orden de cada circuito sigue los diagramas del manual de servicio 2015 (págs. 2-35 y 2-51), pero el trazado dibujado es aproximado. En <b>aspecto real</b>, los colores y acabados (aluminio, acero, goma, tono de calor del escape) son <b>ilustrativos</b>; el escape se pinta con un tono de calor ilustrativo. En la vista <b>en corte</b> se ocultan las piezas delanteras (radiador, colectores) para ver el interior. Los <b>efectos</b> (explosiones, gas caliente, humo y colores de aceite y refrigerante: azul frío, rojo caliente) son <b>ilustrativos</b>: el momento de cada explosión sigue el ciclo de cada cilindro y el orden 1-3-2-4, que sale del <b>manual de servicio 2015</b> (secuencia de PMS de compresión, págs. 3-7 y 3-8).';
 
     // ---------- API pública (recorrido guiado y mantenimiento)
+    applyTilt();
     setFx(true, false);   // explosiones, gas de color y humo visibles desde el inicio
     R1.map3d = {
       setActive: function (v) { active = v; if (v) { resize(); pose(R1.clock.phi); } },
