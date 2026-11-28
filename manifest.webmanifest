@@ -1,0 +1,17 @@
+{
+  "name": "El motor de la R1 por dentro",
+  "short_name": "Motor R1",
+  "description": "Cómo funciona por dentro el motor de la Yamaha YZF-R1 / R1S 2015-2019: mapa 3D, cortes animados y fichas con fuentes.",
+  "lang": "es",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e151d",
+  "theme_color": "#1c4ed8",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

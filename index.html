@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motor R1 por dentro</title>
+<meta name="description" content="Cómo funciona por dentro el motor de la Yamaha YZF-R1 / R1S 2015-2019: mapa 3D, cortes animados y fichas con fuentes.">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/ui2.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Yamaha YZF-R1 · generación 2015-2019 · tu R1S 2017</p>
+      <h1>El motor de la R1 <span class="accent">por dentro</span></h1>
+      <p class="lede">Toca cualquier pieza, o su nombre, para abrir su ficha. Cada cifra lleva su fuente; lo que Yamaha no publica se marca como <b>no publicado</b> o <b>ilustrativo</b>.</p>
+    </div>
+    <dl class="stats" aria-label="Cifras clave del motor">
+      <div><dt>Cilindrada</dt><dd>998 <small>cm³</small></dd><dd class="stat-sub">4 cilindros en línea</dd></div>
+      <div><dt>Calibre × carrera</dt><dd>79,0 × 50,9 <small>mm</small></dd><dd class="stat-sub">a escala real en los cortes</dd></div>
+      <div><dt>Compresión</dt><dd>13,0 <small>: 1</small></dd><dd class="stat-sub">manual del propietario</dd></div>
+      <div><dt>Encendidos</dt><dd>270·180·90·180<small>°</small></dd><dd class="stat-sub">cigüeñal crossplane</dd></div>
+    </dl>
+  </header>
+  <section class="intro-region" aria-label="Etiquetas de los datos y tu moto">
+  <div class="top">
+    <ul class="legend" aria-label="Etiquetas de los datos">
+      <li><span class="tag manual">Manual</span> manual o catálogo</li>
+      <li><span class="tag web">Web</span> Yamaha o prensa</li>
+      <li><span class="tag calculado">Calculado</span> con operación</li>
+      <li><span class="tag ilustrativo">Ilustrativo</span> no publicado</li>
+    </ul>
+  </div>
+
+  <div class="r1s" id="r1sNote"><b>Tu moto es una R1S 2017.</b> La base de esta guía es la R1 del catálogo de piezas 2015 (2CR1/2CR2). El funcionamiento es el mismo, pero algunas piezas de la R1S son distintas; donde se sabe, la ficha lo indica con un recuadro como este.</div>
+  </section>
+
+  <nav class="nav" role="tablist" aria-label="Secciones">
+    <button class="tab" role="tab" data-sec="mapa" aria-selected="true">Mapa 3D</button>
+    <button class="tab" role="tab" data-sec="cortes" aria-selected="false">Cortes animados</button>
+    <button class="tab" role="tab" data-sec="acel" aria-selected="false">Acelerador y sonido</button>
+    <button class="tab" role="tab" data-sec="videos" aria-selected="false">Videos</button>
+    <button class="tab" role="tab" data-sec="tour" aria-selected="false">Recorrido guiado</button>
+    <button class="tab" role="tab" data-sec="quiz" aria-selected="false">Quiz</button>
+    <button class="tab" role="tab" data-sec="mant" aria-selected="false">Mantenimiento</button>
+    <button class="tab" role="tab" data-sec="glosario" aria-selected="false">Glosario</button>
+    <button class="tab" role="tab" data-sec="fuentes" aria-selected="false">Fuentes</button>
+  </nav>
+  <div class="searchbar" role="search">
+    <label for="q" class="sr-only">Buscar piezas, guías, averías o códigos</label>
+    <input id="q" type="search" autocomplete="off" placeholder="Buscar pieza, número de pieza, «fig 3», guía, avería o código del tablero…  (atajo: /)" role="combobox" aria-expanded="false" aria-controls="qres" aria-autocomplete="list">
+    <div id="qres" class="qres" role="listbox" hidden></div>
+  </div>
+
+  <div class="layout">
+    <main id="main">
+      <!-- controles del cigüeñal (compartidos por mapa 3D y cortes) -->
+      <div class="bar card" id="crankBar" style="padding:8px 12px">
+        <button class="btn primary" id="play" type="button" aria-pressed="true">Pausar</button>
+        <button class="btn sm" id="stepB" type="button" aria-label="Retroceder 5 grados">−5°</button>
+        <button class="btn sm" id="stepF" type="button" aria-label="Avanzar 5 grados">+5°</button>
+        <label class="ctl">Velocidad <input type="range" id="spd" min="0.1" max="2" step="0.05" value="0.5"><output id="spdO">0,5×</output></label>
+        <label class="ctl">Ciclo <input type="range" id="ang" min="0" max="719" step="1" value="0" aria-describedby="angHelp"><output id="angO">0°</output></label>
+        <span id="angHelp" class="small" style="margin:0">1 ciclo = 2 vueltas (720°)</span>
+      </div>
+
+      <section id="sec-mapa" data-section>
+        <div class="map3d" id="map3d" tabindex="0" aria-label="Mapa 3D del motor. Arrastra para girar, rueda o pellizco para acercar. Usa las teclas de flecha para girar y + o − para acercar."></div>
+        <div class="map-legend" id="mapLegend" aria-label="Sistemas"></div>
+        <p class="note" id="mapNote"></p>
+      </section>
+
+      <section id="sec-cortes" data-section hidden>
+        <div class="subnav" role="tablist" aria-label="Cortes" id="viewTabs"></div>
+        <div class="bar" id="viewVideo" hidden></div>
+        <div class="bar" id="stageBtns"></div>
+        <div id="viewHost"></div>
+      </section>
+
+      <section id="sec-acel" data-section hidden></section>
+      <section id="sec-videos" data-section hidden></section>
+      <section id="sec-tour" data-section hidden></section>
+      <section id="sec-quiz" data-section hidden></section>
+      <section id="sec-mant" data-section hidden></section>
+      <section id="sec-glosario" data-section hidden></section>
+      <section id="sec-fuentes" data-section hidden></section>
+    </main>
+
+    <aside class="side sheet" id="side" aria-live="polite" aria-label="Ficha de la pieza">
+      <button class="btn sm closeficha" id="closeFicha" type="button">Cerrar ficha ✕</button>
+      <div class="card" id="stageCard" hidden>
+        <div id="stageBar" style="height:6px;border-radius:3px;margin-bottom:8px"></div>
+        <h2 id="stageTitle" style="margin:0 0 4px;font-family:var(--display);font-size:22px"></h2>
+        <p id="stageText" style="margin:0"></p>
+      </div>
+      <div class="card ficha" id="ficha">
+        <h2>Elige una pieza</h2>
+        <p>Toca una pieza en el mapa 3D o en un corte, o su nombre en la lista, para ver qué hace, su número de catálogo, sus datos y sus torques.</p>
+      </div>
+      <div class="card">
+        <p class="chips-h" id="chipsH">Piezas de esta vista</p>
+        <div class="chips" id="chips"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    <p>Guía de estudio hecha con el catálogo de piezas Yamaha 1P2CR-300E1 (2015), el manual de servicio 2015, el manual de sujeciones y torques 2015-2019, los manuales del propietario 2015, 2018 y 2019 y fuentes web citadas en cada dato. No reemplaza al manual de servicio. Medidas reales donde existen; proporciones aproximadas en el resto, avisado en cada vista.</p>
+  </footer>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/RoomEnvironment.js"></script>
+<script src="vendor/RoundedBoxGeometry.js"></script>
+<script src="data/sources.js"></script>
+<script src="data/parts.js"></script>
+<script src="data/maintenance.js"></script>
+<script src="data/engine_data.js"></script>
+<script src="data/r1s.js"></script>
+<script src="data/quiz.js"></script>
+<script src="data/tour.js"></script>
+<script src="data/glossary.js"></script>
+<script src="data/videos.js"></script>
+<script src="data/guides.js"></script>
+<script src="data/averias.js"></script>
+<script src="data/desgaste.js"></script>
+<script src="js/core/core.js"></script>
+<script src="js/core/ficha.js"></script>
+<script src="js/core/viewkit.js"></script>
+<script src="js/core/despiecekit.js"></script>
+<script src="js/views/ciclo.js"></script>
+<script src="js/views/crossplane.js"></script>
+<script src="js/views/distribucion.js"></script>
+<script src="js/views/valvulas.js"></script>
+<script src="js/views/bloque.js"></script>
+<script src="js/views/aceite.js"></script>
+<script src="js/views/refrigeracion.js"></script>
+<script src="js/views/embrague.js"></script>
+<script src="js/views/caja.js"></script>
+<script src="js/views/aire.js"></script>
+<script src="js/views/arranque.js"></script>
+<script src="js/views/despiece.js"></script>
+<script src="js/views/despiece_valvula.js"></script>
+<script src="js/views/despiece_embrague.js"></script>
+<script src="js/views/despiece_bomba.js"></script>
+<script src="js/map3d.js"></script>
+<script src="js/throttle.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/search.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/tools_mant.js"></script>
+<script src="js/averias.js"></script>
+<script src="js/glossary.js"></script>
+<script src="js/app.js"></script>
+<script src="js/videos.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,1007 @@
+/* Mapa 3D esquemático (three.js r147, UMD, sin internet).
+   A escala real: calibre 79,0 mm y carrera 50,9 mm (manual del propietario).
+   Aproximado (ilustrativo): separación entre cilindros, alturas de bloque/culata/cárter, largo de biela,
+   tamaño de piñones y cadena, posición del eje compensador, cilindros dibujados verticales. */
+(function () {
+  'use strict';
+  var R1 = window.R1, K = R1.K, rad = R1.rad;
+  var SYS_VIEW = { culata: 'valvulas', bloque: 'bloque', 'cigueñal': 'crossplane', distribucion: 'distribucion', aceite: 'aceite', refrigeracion: 'refrigeracion', embrague: 'embrague', caja: 'caja', admision: 'aire', escape: 'aire', arranque: 'arranque', generador: 'arranque' };
+  var PIN = { 1: 0, 2: 270, 3: 90, 4: 180 };
+  var PITCH = 90; // mm entre cilindros: ILUSTRATIVO
+  var XC = [-1.5, -0.5, 0.5, 1.5].map(function (k) { return k * PITCH; });
+
+  R1.initMap3d = function (host) {
+    if (!window.THREE) { host.innerHTML = '<p class="small" style="padding:12px">No se pudo cargar three.js.</p>'; return; }
+    var THREE = window.THREE;
+    var renderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setClearColor(0x000000, 0); }
+    catch (e) { host.innerHTML = '<p class="small" style="padding:12px">Este navegador no permite gráficos 3D (WebGL). Los cortes 2D funcionan igual.</p>'; return; }
+    // Gráficos: "detallados" (piezas de Blender, ~7 MB) o "simples" (formas básicas). Se recuerda la elección;
+    // la primera vez se elige "simples" en pantallas táctiles o equipos con poca memoria o pocos núcleos.
+    var gfx = null;
+    try { gfx = localStorage.getItem('r1.gfx'); } catch (e) { /* sin almacenamiento */ }
+    if (gfx !== 'simple' && gfx !== 'detail') {
+      var weak = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+      gfx = weak ? 'simple' : 'detail';
+    }
+    function pixelRatio() { return gfx === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, 1.75); }
+    renderer.setPixelRatio(pixelRatio());
+    host.appendChild(renderer.domElement);
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(38, 1.6, 10, 5000);
+    camera.position.set(640, 420, 780);
+    var controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 40, 0);
+    controls.enableDamping = !R1.reduceMotion; controls.dampingFactor = 0.12;
+    controls.minDistance = 220; controls.maxDistance = 1600;
+    controls.update();
+    if (R1.wheelGuard) R1.wheelGuard(controls, renderer.domElement, host);
+    renderer.outputEncoding = THREE.sRGBEncoding; renderer.localClippingEnabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    if (THREE.RoomEnvironment) { var pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture; }
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4450, 0.55));
+    var dl = new THREE.DirectionalLight(0xffffff, 1.1); dl.position.set(350, 650, 450); scene.add(dl);
+    // sombras: la luz principal proyecta sombras suaves sobre las piezas y sobre un suelo invisible
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    dl.castShadow = true; dl.shadow.mapSize.set(2048, 2048); dl.shadow.bias = -0.0004; dl.shadow.normalBias = 1.2;
+    var sc0 = dl.shadow.camera; sc0.left = sc0.bottom = -560; sc0.right = sc0.top = 560; sc0.near = 200; sc0.far = 2000; sc0.updateProjectionMatrix();
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.2 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -200; ground.receiveShadow = true; scene.add(ground);
+    var dl2 = new THREE.DirectionalLight(0x9fc4ff, 0.35); dl2.position.set(-500, 200, -300); scene.add(dl2);
+
+    var css = getComputedStyle(document.documentElement);
+    function cssColor(v) { return new THREE.Color((css.getPropertyValue(v) || '#888').trim()).convertSRGBToLinear(); }
+    var sysColor = {};
+    ['culata', 'bloque', 'cigueñal', 'distribucion', 'aceite', 'refrigeracion', 'embrague', 'caja', 'admision', 'escape', 'arranque', 'generador'].forEach(function (s) { sysColor[s] = cssColor('--sys-' + s); });
+    function themeBg() { css = getComputedStyle(document.documentElement); scene.background = null; need = true; }
+
+    var meshes = [], shells = [], groups = {};
+    var mode = 'real', shellMode = 'corte', CLIPZ = 18;
+    var clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), CLIPZ); // en "corte" se quita lo que está delante de z = 18
+    // ---- texturas generadas (sin archivos): fundición, aletas del radiador y tono de calor del escape
+    function canvasTex(w, h, draw, rx, ry) { var c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1); return t; }
+    var texCast = canvasTex(128, 128, function (x, w, h) { var d = x.createImageData(w, h); for (var i = 0; i < d.data.length; i += 4) { var v = 150 + Math.random() * 90; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); }, 3, 3);
+    var texBrush = canvasTex(256, 16, function (x, w, h) { for (var i = 0; i < w; i++) { var v = 120 + Math.random() * 110; x.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; x.fillRect(i, 0, 1, h); } }, 2, 1);
+    var texFins = canvasTex(64, 8, function (x, w, h) { x.fillStyle = '#3a3e44'; x.fillRect(0, 0, w, h); x.fillStyle = '#16181b'; for (var i = 0; i < w; i += 4) x.fillRect(i, 0, 2, h); }, 30, 20);
+    var texHeat = canvasTex(256, 4, function (x, w, h) { var g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#d9c27a'); g.addColorStop(0.08, '#b98a3c'); g.addColorStop(0.16, '#6b4f8f'); g.addColorStop(0.24, '#3f5f9e'); g.addColorStop(0.34, '#9c7a4a'); g.addColorStop(0.5, '#c9c9c4'); g.addColorStop(1, '#d6d6d2'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+    texHeat.wrapS = THREE.ClampToEdgeWrapping; texHeat.repeat.set(1, 1); texHeat.encoding = THREE.sRGBEncoding; texFins.encoding = THREE.sRGBEncoding;
+    // ---- biblioteca de aspectos (colores ILUSTRATIVOS: el catálogo no publica acabados)
+    var LOOK = {
+      cast:   { c: 0x8f959c, m: 0.8, r: 0.55, rmap: texCast },
+      mach:   { c: 0xd6dade, m: 0.95, r: 0.28, rmap: texBrush },
+      steel:  { c: 0x9097a0, m: 0.95, r: 0.32, rmap: texBrush },
+      dark:   { c: 0x4d5258, m: 0.85, r: 0.45 },
+      forged: { c: 0x7c838b, m: 0.9, r: 0.42 },
+      cover:  { c: 0x3c4046, m: 0.45, r: 0.55, rmap: texCast },
+      rubber: { c: 0x1a1b1d, m: 0.0, r: 0.9 },
+      plastic:{ c: 0x24262a, m: 0.0, r: 0.55 },
+      paper:  { c: 0xd8c9a2, m: 0.0, r: 0.95 },
+      fins:   { c: 0xffffff, m: 0.5, r: 0.6, map: texFins },
+      header: { c: 0xffffff, m: 0.9, r: 0.3, map: texHeat },
+      ti:     { c: 0xa3a39b, m: 0.85, r: 0.38, rmap: texBrush },
+      ss:     { c: 0xb3b0a8, m: 0.9, r: 0.34, rmap: texBrush },
+      ceramic:{ c: 0xeeeeea, m: 0.0, r: 0.4 },
+      copper: { c: 0xb8733a, m: 0.9, r: 0.35 },
+      gasket: { c: 0x6c5b4a, m: 0.2, r: 0.7 },
+      filter: { c: 0x2f4c78, m: 0.4, r: 0.5 },
+      tank:   { c: 0xe9eef2, m: 0.0, r: 0.3, op: 0.55 }
+    };
+    var LOOK_BY_PART = {
+      'f16-01': 'cast', 'f02-01': 'cast', 'f01-01': 'cast', 'f01-20': 'gasket', 'f01-21': 'cover', 'f01-19': 'ceramic',
+      'f03-01': 'steel', 'f03-14': 'steel', 'f03-10': 'mach', 'f03-02': 'forged', 'f03-05': 'dark',
+      'f05-01': 'steel', 'f05-02': 'steel', 'f05-03': 'dark', 'f05-04': 'cast', 'f04-01': 'steel', 'f04-02': 'steel', 'f04-03': 'dark',
+      'f10-06': 'cast', 'f10-07': 'steel', 'f08-06': 'dark', 'f08-01': 'cast', 'f09-01': 'fins', 'f10-02': 'filter',
+      'f09-06': 'rubber', 'f09-09': 'rubber', 'f07-11': 'rubber', 'f07-19': 'rubber', 'f07-12': 'fins', 'f07-21': 'steel',
+      'f07-13': 'plastic', 'f07-14': 'plastic', 'f06-01': 'cast', 'f07-03': 'cast', 'f07-31': 'tank',
+      'f20-01': 'steel', 'f20-16': 'steel', 'f21-01': 'steel', 'f20-34': 'dark', 'f19-01': 'cast', 'f19-03': 'cast', 'f19-09': 'cast',
+      'f17-12': 'cover', 'f17-01': 'cover', 'f11-06': 'plastic', 'f11-30': 'paper', 'f13-02': 'plastic', 'f12-01': 'cast', 'f11-15': 'mach',
+      'f15-01': 'header', 'f15-02': 'ss', 'f15-18': 'ti', 'f15-27': 'plastic', 'f15-12': 'steel', 'f14-01': 'plastic',
+      'f44-01': 'plastic', 'f18-01': 'steel', 'f18-03': 'steel', 'f43-01': 'dark', 'f43-02': 'copper'
+    };
+    function lookFor(part, sys) { return LOOK_BY_PART[part] || (/^f2[01]/.test(part) ? 'steel' : 'cast'); }
+    function realMat(look, shell) {
+      var L = LOOK[look];
+      var mt = new THREE.MeshStandardMaterial({ color: new THREE.Color(L.c).convertSRGBToLinear(), metalness: L.m, roughness: L.r, envMapIntensity: 1.0 });
+      if (L.map) mt.map = L.map; if (L.rmap) mt.roughnessMap = L.rmap;
+      if (L.op) { mt.transparent = true; mt.opacity = L.op; }
+      return mt;
+    }
+    function mat(sys, shell) {
+      return new THREE.MeshStandardMaterial({ color: sysColor[sys].clone(), roughness: shell ? 0.25 : 0.38, metalness: shell ? 0.1 : 0.55, envMapIntensity: 0.9, transparent: !!shell, opacity: shell ? 0.22 : 1, depthWrite: !shell });
+    }
+    var FRONT = { 'f07-12': 1, 'f07-13': 1, 'f07-14': 1, 'f07-21': 1, 'f09-01': 1, 'f09-06': 1, 'f09-09': 1, 'f07-11': 1, 'f07-19': 1, 'f15-01': 1, 'f15-12': 1, 'f13-02': 1, 'f07-31': 1, 'f07-03': 1 };
+    function add(geo, sys, part, parent, shell) {
+      var mSys = mat(sys, shell), mReal = realMat(lookFor(part, sys), shell);
+      var m = new THREE.Mesh(geo, mode === 'real' ? mReal : mSys);
+      m.userData = { sys: sys, part: part, shell: !!shell, front: !!FRONT[part], mSys: mSys, mReal: mReal, baseSys: mSys.color.clone(), baseReal: mReal.color.clone(), opReal: mReal.opacity };
+      (parent || scene).add(m); meshes.push(m); if (shell) shells.push(m);
+      return m;
+    }
+    var P = {}; // referencias a piezas en movimiento
+    function rubber(m) { m.userData.mSys.metalness = 0; m.userData.mSys.roughness = 0.85; return m; }
+    function rbox(w, h, d, r) { return THREE.RoundedBoxGeometry ? new THREE.RoundedBoxGeometry(w, h, d, 4, r || 10) : new THREE.BoxGeometry(w, h, d); }
+    // engranaje con su numero de dientes (radio primitivo r), extruido a lo largo del eje X
+    function gearGeo(teeth, r, width) {
+      var sh = new THREE.Shape(), n = teeth * 2, h = Math.min(4, r * 0.12);
+      for (var i = 0; i <= n; i++) { var a = i / n * Math.PI * 2, rr = i % 2 ? r - h : r + h * 0.6; var x = rr * Math.cos(a), y = rr * Math.sin(a); if (i) sh.lineTo(x, y); else sh.moveTo(x, y); }
+      var hole = new THREE.Path(); hole.absarc(0, 0, Math.max(6, r * 0.28), 0, Math.PI * 2, true); sh.holes.push(hole);
+      var g = new THREE.ExtrudeGeometry(sh, { depth: width, bevelEnabled: false, curveSegments: 6 });
+      g.translate(0, 0, -width / 2); g.rotateY(Math.PI / 2); return g;
+    }
+    // codo del cigueñal con contrapeso (perfil en Y-Z, espesor en X)
+    function webGeo() {
+      var sh = new THREE.Shape(), R = K.R;
+      sh.moveTo(18, R); sh.absarc(0, R, 18, 0, Math.PI, false); sh.lineTo(-43.2, -15.7);
+      sh.absarc(0, 0, 46, Math.PI + 0.35, Math.PI * 2 - 0.35, false); sh.lineTo(18, R);
+      var g = new THREE.ExtrudeGeometry(sh, { depth: 10, bevelEnabled: true, bevelThickness: 1.5, bevelSize: 1.5, bevelSegments: 2, curveSegments: 16 });
+      g.translate(0, 0, -5); g.rotateY(Math.PI / 2); return g;
+    }
+    // biela: ojo grande, ojo pequeño y cuerpo afinado (perfil en Y-Z, espesor en X). Largo ILUSTRATIVO.
+    function rodGeo() {
+      var h = K.L / 2, sh = new THREE.Shape();
+      sh.absarc(0, -h, 24, Math.PI * 0.75, Math.PI * 2.25, false);
+      sh.lineTo(8, h - 9);
+      sh.absarc(0, h, 13, -0.6, Math.PI + 0.6, false);
+      sh.lineTo(-17, -h + 17);
+      var b = new THREE.Path(); b.absarc(0, -h, 17, 0, Math.PI * 2, true); sh.holes.push(b);
+      var sm = new THREE.Path(); sm.absarc(0, h, 7.5, 0, Math.PI * 2, true); sh.holes.push(sm);
+      var g = new THREE.ExtrudeGeometry(sh, { depth: 16, bevelEnabled: true, bevelThickness: 1.2, bevelSize: 1.2, bevelSegments: 2, curveSegments: 20 });
+      g.translate(0, 0, -8); g.rotateY(Math.PI / 2); return g;
+    }
+    // leva con perfil de "huevo" (espesor en X)
+    function lobeGeo() {
+      var sh = new THREE.Shape();
+      for (var i = 0; i <= 64; i++) { var a = i / 64 * Math.PI * 2, c = Math.max(0, Math.cos(a)), r = 13 + 9 * c * c * c; var x = r * Math.cos(a), y = r * Math.sin(a); if (i) sh.lineTo(x, y); else sh.moveTo(x, y); }
+      var g = new THREE.ExtrudeGeometry(sh, { depth: 10, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.8, bevelSegments: 1 });
+      g.translate(0, 0, -5); g.rotateY(Math.PI / 2); return g;
+    }
+    // bloque con los 4 cilindros huecos (calibre real 79,0 mm)
+    function blockGeo(w, d, hgt) {
+      var sh = new THREE.Shape(), r = 10, x0 = -w / 2, y0 = -d / 2;
+      sh.moveTo(x0 + r, y0); sh.lineTo(x0 + w - r, y0); sh.absarc(x0 + w - r, y0 + r, r, -Math.PI / 2, 0); sh.lineTo(x0 + w, y0 + d - r);
+      sh.absarc(x0 + w - r, y0 + d - r, r, 0, Math.PI / 2); sh.lineTo(x0 + r, y0 + d); sh.absarc(x0 + r, y0 + d - r, r, Math.PI / 2, Math.PI); sh.lineTo(x0, y0 + r); sh.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5);
+      XC.forEach(function (x) { var hole = new THREE.Path(); hole.absarc(x, 0, K.BORE / 2 + 0.5, 0, Math.PI * 2, true); sh.holes.push(hole); });
+      var g = new THREE.ExtrudeGeometry(sh, { depth: hgt, bevelEnabled: false, curveSegments: 32 });
+      g.rotateX(-Math.PI / 2); g.translate(0, -hgt / 2, 0); return g;
+    }
+    // piston con falda, ranuras de aros y cabeza ligeramente abombada (torno)
+    function pistonGeo() {
+      var r = K.BORE / 2, pts = [[r - 1.2, -20], [r - 0.6, -2], [r, 0], [r, 4], [r - 1.5, 4.5], [r - 1.5, 6], [r, 6.5], [r, 10], [r - 1.5, 10.5], [r - 1.5, 12], [r, 12.5], [r, 16], [r - 3, 17.5], [r * 0.6, 18.8], [0.01, 19.5]];
+      return new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 40);
+    }
+
+    // ---------- cárter y bloque (carcasas semitransparentes)
+    var W = 4 * PITCH + 40;
+    var ck = add(rbox(W, 140, 190, 18), 'bloque', 'f16-01', null, true); ck.position.set(0, -35, 0);
+    var blk = add(blockGeo(W, 120, 110), 'bloque', 'f02-01', null, true); blk.position.set(0, 92, 0);
+    var hd = add(rbox(W, 62, 150, 12), 'culata', 'f01-01', null, true); hd.position.set(0, 180, 0);
+    var hg = add(new THREE.BoxGeometry(W, 3, 122), 'culata', 'f01-20', null, true); hg.position.set(0, 148.5, 0);
+    var cv = add(rbox(W - 10, 34, 140, 14), 'culata', 'f01-21', null, true); cv.position.set(0, 228, 0);
+
+    // ---------- cigüeñal crossplane
+    var crank = new THREE.Group(); scene.add(crank); P.crank = crank;
+    var shaft = add(new THREE.CylinderGeometry(16, 16, W - 10, 24), 'cigueñal', 'f03-01', crank); shaft.rotation.z = Math.PI / 2;
+    XC.forEach(function (x, i) {
+      var c = i + 1, a = rad(PIN[c]);
+      var py = K.R * Math.cos(a), pz = K.R * Math.sin(a);
+      var pin = add(new THREE.CylinderGeometry(16, 16, 22, 20), 'cigueñal', 'f03-01', crank); pin.rotation.z = Math.PI / 2; pin.position.set(x, py, pz);
+      [-1, 1].forEach(function (s) {
+        var web = add(webGeo(), 'cigueñal', 'f03-01', crank);
+        web.position.set(x + s * 16, 0, 0);
+        web.rotation.x = a;
+      });
+    });
+    // eje compensador (posición ILUSTRATIVA)
+    var bal = new THREE.Group(); bal.position.set(0, -70, 70); scene.add(bal); P.bal = bal;
+    var bs = add(new THREE.CylinderGeometry(9, 9, W - 60, 16), 'cigueñal', 'f03-14', bal); bs.rotation.z = Math.PI / 2;
+    [-110, 110].forEach(function (x) { var w = add(new THREE.CylinderGeometry(26, 26, 14, 20, 1, false, 0, Math.PI), 'cigueñal', 'f03-14', bal); w.rotation.z = Math.PI / 2; w.position.x = x; });
+
+    // ---------- pistones y bielas
+    P.cyl = XC.map(function (x, i) {
+      var c = i + 1;
+      var pis = add(pistonGeo(), 'cigueñal', 'f03-10');
+      var rod = add(rodGeo(), 'cigueñal', 'f03-02');
+      var plug = add(new THREE.CylinderGeometry(5, 5, 70, 10), 'culata', 'f01-19'); plug.position.set(x, 225, 0);
+      return { c: c, x: x, pis: pis, rod: rod };
+    });
+
+    // ---------- distribución: árboles de levas, piñones y cadena (lado derecho)
+    var CAMY = 196, CAMZ = 30, CHX = W / 2 - 6;
+    P.cams = [-1, 1].map(function (s, j) {
+      var g = new THREE.Group(); g.position.set(0, CAMY, s * CAMZ); scene.add(g);
+      var part = j === 0 ? 'f05-01' : 'f05-02';
+      var sh = add(new THREE.CylinderGeometry(9, 9, W - 20, 14), 'distribucion', part, g); sh.rotation.z = Math.PI / 2;
+      XC.forEach(function (x, ci) { [-14, 14].forEach(function (dx) { var lobe = add(lobeGeo(), 'distribucion', part, g); lobe.position.set(x + dx, 0, 0); lobe.rotation.x = -rad(K.FIRE[ci + 1] / 2 + (j === 0 ? 225 : 135)); }); });
+      var spr = add(gearGeo(24, 36, 8), 'distribucion', part, g); spr.position.x = CHX;
+      return g;
+    });
+    XC.forEach(function (x) {
+      [[-1, 'f04-01', 16.5], [1, 'f04-02', 13.25]].forEach(function (v) {
+        [-14, 14].forEach(function (dx) {
+          var stem = add(new THREE.CylinderGeometry(2.6, 2.6, 46, 8), 'culata', v[1]); stem.position.set(x + dx, 166, v[0] * 24); stem.rotation.x = v[0] * 0.2;
+          var head = add(new THREE.CylinderGeometry(v[2], v[2] * 0.4, 4, 20), 'culata', v[1]); head.position.set(x + dx, 144, v[0] * 28.5); head.rotation.x = v[0] * 0.2;
+          var spr = add(new THREE.CylinderGeometry(7, 7, 18, 10, 1, true), 'culata', 'f04-03'); spr.position.set(x + dx, 176, v[0] * 22); spr.rotation.x = v[0] * 0.2; spr.userData.mReal.side = THREE.DoubleSide;
+        });
+      });
+    });
+    var cspr = add(gearGeo(12, 18, 8), 'distribucion', 'f03-05', crank); cspr.position.x = CHX;
+    var pts = [new THREE.Vector3(CHX, -22, 0), new THREE.Vector3(CHX, 40, -44), new THREE.Vector3(CHX, CAMY - 20, -CAMZ - 40), new THREE.Vector3(CHX, CAMY + 38, -CAMZ),
+      new THREE.Vector3(CHX, CAMY + 38, CAMZ), new THREE.Vector3(CHX, CAMY - 20, CAMZ + 40), new THREE.Vector3(CHX, 40, 30), new THREE.Vector3(CHX, -10, 18)];
+    var chainCurve = new THREE.CatmullRomCurve3(pts, true);
+    add(new THREE.TubeGeometry(chainCurve, 120, 3.2, 6, true), 'distribucion', 'f05-03');
+    var ten = add(new THREE.BoxGeometry(12, 26, 40), 'distribucion', 'f05-04'); ten.position.set(CHX + 8, 100, -78);
+
+    // ---------- FASE 2: aceite y refrigeración (posiciones y formas ILUSTRATIVAS; delante = +Z)
+    var pan = add(rbox(W - 60, 34, 150, 12), 'aceite', 'f10-06'); pan.position.set(0, -122, 0);
+    var drain = add(new THREE.CylinderGeometry(7, 7, 12, 12), 'aceite', 'f10-07'); drain.position.set(20, -145, 10);
+    var strainer = add(new THREE.CylinderGeometry(6, 6, 50, 10), 'aceite', 'f08-06'); strainer.position.set(-40, -95, 0);
+    var opump = add(new THREE.BoxGeometry(60, 34, 46), 'aceite', 'f08-01'); opump.position.set(-40, -62, 10);
+    var ocool = add(new THREE.BoxGeometry(200, 60, 14), 'aceite', 'f09-01', null, true); ocool.position.set(0, -10, 170); ocool.rotation.x = -0.25;
+    var ofilt = add(new THREE.CylinderGeometry(33, 33, 64, 20), 'aceite', 'f10-02'); ofilt.position.set(-80, -70, 108); ofilt.rotation.x = Math.PI / 2;
+    var hoseO = new THREE.CatmullRomCurve3([new THREE.Vector3(-40, -62, 34), new THREE.Vector3(-110, -50, 120), new THREE.Vector3(-90, -12, 165)]);
+    rubber(add(new THREE.TubeGeometry(hoseO, 20, 5, 6, false), 'aceite', 'f09-06'));
+    var hoseO2 = new THREE.CatmullRomCurve3([new THREE.Vector3(90, -12, 165), new THREE.Vector3(30, -60, 140), new THREE.Vector3(-80, -70, 140)]);
+    rubber(add(new THREE.TubeGeometry(hoseO2, 20, 5, 6, false), 'aceite', 'f09-09'));
+    var radM = add(rbox(W + 20, 190, 18, 6), 'refrigeracion', 'f07-12', null, true); radM.position.set(0, 140, 210); radM.rotation.x = -0.22;
+    var cap = add(new THREE.CylinderGeometry(14, 14, 12, 14), 'refrigeracion', 'f07-21'); cap.position.set(-150, 248, 232);
+    [['f07-13', -95], ['f07-14', 95]].forEach(function (f) { var fan = add(new THREE.CylinderGeometry(62, 62, 10, 24), 'refrigeracion', f[0], null, true); fan.rotation.x = Math.PI / 2 - 0.22; fan.position.set(f[1], 140, 190); P[f[0]] = fan; });
+    var wpump = add(new THREE.CylinderGeometry(36, 36, 30, 20), 'refrigeracion', 'f06-01'); wpump.rotation.z = Math.PI / 2; wpump.position.set(-W / 2 - 18, -40, 40);
+    var therm = add(new THREE.BoxGeometry(40, 30, 30), 'refrigeracion', 'f07-03'); therm.position.set(-60, 200, 100);
+    var tank = add(new THREE.BoxGeometry(50, 60, 40), 'refrigeracion', 'f07-31'); tank.position.set(W / 2 + 40, 60, 150);
+    var hTop = new THREE.CatmullRomCurve3([new THREE.Vector3(-60, 200, 115), new THREE.Vector3(-90, 230, 170), new THREE.Vector3(-150, 225, 205)]);
+    rubber(add(new THREE.TubeGeometry(hTop, 20, 9, 8, false), 'refrigeracion', 'f07-11'));
+    var hBot = new THREE.CatmullRomCurve3([new THREE.Vector3(-150, 60, 225), new THREE.Vector3(-230, 0, 150), new THREE.Vector3(-W / 2 - 18, -40, 60)]);
+    rubber(add(new THREE.TubeGeometry(hBot, 24, 9, 8, false), 'refrigeracion', 'f07-19'));
+    // partículas de flujo (no seleccionables)
+    // textura de gota brillante (centro claro y borde suave) y de bocanada de humo
+    var glowTex = (function () {
+      var c = document.createElement('canvas'); c.width = c.height = 64; var x = c.getContext('2d');
+      var g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+    })();
+    var smokeTex = (function () {
+      var c = document.createElement('canvas'); c.width = c.height = 128; var x = c.getContext('2d');
+      [[64, 64, 52], [44, 58, 30], [84, 54, 32], [60, 84, 30], [80, 80, 26]].forEach(function (b) {
+        var g = x.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]);
+        g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+      });
+      return new THREE.CanvasTexture(c);
+    })();
+    function flow(points, color, n, size) {
+      var curve = new THREE.CatmullRomCurve3(points.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); }), true);
+      var dots = [];
+      for (var i = 0; i < n; i++) {
+        var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: color, transparent: true, depthTest: false, depthWrite: false, opacity: 0.95 }));
+        s.scale.setScalar(size || 16); s.renderOrder = 6; s.visible = false; scene.add(s); dots.push(s);
+      }
+      return { curve: curve, dots: dots, on: false, color: new THREE.Color(color), size: size || 16 };
+    }
+    P.flows = {
+      aceite: flow([[0, -128, 0], [-40, -95, 0], [-40, -62, 10], [-110, -50, 120], [-90, -12, 168], [90, -12, 168], [-80, -70, 140], [-80, -40, 60], [0, 0, 0], [60, 60, 0], [60, 190, 0], [0, 190, -20], [-60, 120, -40], [0, -100, -20]], 0xd89b1d, 54, 17),
+      refrigeracion: flow([[-W / 2 - 18, -40, 40], [-W / 2 + 10, 60, 50], [-100, 150, 55], [0, 185, 60], [-60, 200, 100], [-90, 230, 170], [-150, 225, 205], [0, 230, 215], [120, 140, 215], [0, 60, 230], [-150, 60, 225], [-230, 0, 150]], 0x2f86d8, 54, 19)
+    };
+
+    // ---------- FASE 3: embrague y caja (detrás del cigüeñal; posiciones y tamaños ILUSTRATIVOS; dientes reales)
+    var MZ = -105, MY3 = -20, DZ = -150, DY3 = -55;
+    P.mainG = new THREE.Group(); P.mainG.position.set(0, MY3, MZ); scene.add(P.mainG);
+    P.driveG = new THREE.Group(); P.driveG.position.set(0, DY3, DZ); scene.add(P.driveG);
+    var ms = add(new THREE.CylinderGeometry(10, 10, W - 20, 12), 'caja', 'f20-01', P.mainG); ms.rotation.z = Math.PI / 2;
+    var ds = add(new THREE.CylinderGeometry(11, 11, W + 30, 12), 'caja', 'f20-16', P.driveG); ds.rotation.z = Math.PI / 2;
+    var GEARX = { 1: -130, 5: -80, 3: -30, 4: 10, 6: 60, 2: 110 };
+    var GEARP = { 1: 'f20-01', 5: 'f20-05', 3: 'f20-08', 4: 'f20-08', 6: 'f20-10', 2: 'f20-11' };
+    var GEARW = { 1: 'f20-31', 5: 'f20-29', 3: 'f20-28', 4: 'f20-25', 6: 'f20-23', 2: 'f20-20' };
+    P.gearMeshes = {};
+    [1, 2, 3, 4, 5, 6].forEach(function (g) {
+      var t = R1.trans.TEETH[g], kq = 0.95;
+      var gp = add(gearGeo(t[0], t[0] * kq, 14), 'caja', GEARP[g], P.mainG); gp.position.x = GEARX[g];
+      var gw = add(gearGeo(t[1], t[1] * kq, 14), 'caja', GEARW[g], P.driveG); gw.position.x = GEARX[g];
+      P.gearMeshes[g] = [gp, gw];
+    });
+    var spro = add(gearGeo(16, 22, 10), 'caja', 'f20-34', P.driveG); spro.position.x = -(W + 30) / 2;
+    var drum = add(new THREE.CylinderGeometry(22, 22, 200, 16), 'caja', 'f21-01'); drum.rotation.z = Math.PI / 2; drum.position.set(-10, -85, -125); P.drum = drum;
+    P.clutch = new THREE.Group(); P.clutch.position.set(W / 2 + 22, MY3, MZ); scene.add(P.clutch);
+    var bas = add(new THREE.CylinderGeometry(70, 70, 50, 32, 1, true), 'embrague', 'f19-01', P.clutch); bas.rotation.z = Math.PI / 2; bas.material.side = THREE.DoubleSide;
+    var boss = add(new THREE.CylinderGeometry(52, 52, 44, 24), 'embrague', 'f19-03', P.clutch); boss.rotation.z = Math.PI / 2;
+    var pplate = add(new THREE.CylinderGeometry(60, 60, 8, 24), 'embrague', 'f19-09', P.clutch); pplate.rotation.z = Math.PI / 2; pplate.position.x = 30; P.pplate = pplate;
+    var c2 = add(new THREE.SphereGeometry(95, 20, 12, 0, Math.PI), 'embrague', 'f17-12', null, true); c2.rotation.y = Math.PI / 2; c2.scale.set(1, 1, 0.45); c2.position.set(W / 2 + 30, MY3, MZ + 20);
+    var c1 = add(new THREE.SphereGeometry(80, 20, 12, 0, Math.PI), 'embrague', 'f17-01', null, true); c1.rotation.y = -Math.PI / 2; c1.scale.set(1, 1, 0.4); c1.position.set(-W / 2 - 5, 0, 0);
+
+    // ---------- FASE 4: admisión, escape, arranque y generador (posiciones ILUSTRATIVAS; admisión detrás = -Z, escape delante = +Z)
+    var abox = add(rbox(W - 20, 70, 170, 24), 'admision', 'f11-06', null, true); abox.position.set(0, 300, -40);
+    var afil = add(new THREE.BoxGeometry(W - 60, 6, 120), 'admision', 'f11-30'); afil.position.set(0, 270, -40);
+    var duct = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 300, 60), new THREE.Vector3(0, 290, 200), new THREE.Vector3(0, 250, 300)]);
+    add(new THREE.TubeGeometry(duct, 20, 26, 10, false), 'admision', 'f13-02');
+    XC.forEach(function (x) {
+      var tb = add(new THREE.CylinderGeometry(22, 22, 50, 16), 'admision', 'f12-01'); tb.position.set(x, 228, -62); tb.rotation.x = -0.35;
+      var fun = add(new THREE.CylinderGeometry(28, 20, 34, 16, 1, true), 'admision', 'f11-15'); fun.position.set(x, 268, -72); fun.rotation.x = -0.35; fun.material.side = THREE.DoubleSide;
+      var hdr = new THREE.CatmullRomCurve3([new THREE.Vector3(x, 175, 70), new THREE.Vector3(x * 0.9, 150, 150), new THREE.Vector3(x * 0.6, 40, 175), new THREE.Vector3(x * 0.25, -120, 150), new THREE.Vector3(x * 0.1, -170, 60)]);
+      add(new THREE.TubeGeometry(hdr, 30, 14, 10, false), 'escape', 'f15-01');
+    });
+    var cham = add(rbox(180, 60, 160, 20), 'escape', 'f15-02'); cham.position.set(0, -190, -10);
+    var sil = add(new THREE.CylinderGeometry(42, 42, 200, 18), 'escape', 'f15-18'); sil.rotation.x = Math.PI / 2; sil.position.set(60, -200, -190);
+    var exup = add(new THREE.BoxGeometry(40, 30, 30), 'escape', 'f15-27'); exup.position.set(120, -150, 60);
+    var o2 = add(new THREE.CylinderGeometry(6, 6, 30, 8), 'escape', 'f15-12'); o2.position.set(-40, -40, 175);
+    var aisv = add(new THREE.BoxGeometry(40, 30, 30), 'admision', 'f14-01'); aisv.position.set(120, 260, 40);
+    var smot = add(new THREE.CylinderGeometry(30, 30, 120, 16), 'arranque', 'f44-01'); smot.rotation.z = Math.PI / 2; smot.position.set(-60, 60, -110);
+    var sidl = add(gearGeo(26, 30, 10), 'arranque', 'f18-03'); sidl.position.set(-W / 2 + 30, 20, -60); P.sidl = sidl;
+    var sgear = add(gearGeo(60, 60, 10), 'arranque', 'f18-01'); sgear.position.set(-W / 2 + 18, 0, 0);
+    P.rotor = add(new THREE.CylinderGeometry(70, 70, 26, 28), 'generador', 'f43-01'); P.rotor.rotation.z = Math.PI / 2; P.rotor.position.set(-W / 2 - 2, 0, 0);
+    var stat = add(new THREE.CylinderGeometry(48, 48, 22, 20), 'generador', 'f43-02'); stat.rotation.z = Math.PI / 2; stat.position.set(-W / 2 - 4, 0, 0);
+    // ---------- EFECTOS (ILUSTRATIVOS): explosiones en cada cilindro según su reloj (orden de encendido 1-3-2-4: manual de servicio 2015),
+    // humo a la salida del escape y colores de temperatura del refrigerante. Colores, tamaños y duraciones son ilustrativos.
+    var FX = { on: false, flash: [], lights: [], smoke: [] };
+    XC.forEach(function (x) {
+      var core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff1a8, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+      var halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff6a1a, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+      core.position.set(x, 158, 0); halo.position.set(x, 158, 0); core.renderOrder = halo.renderOrder = 8;
+      core.visible = halo.visible = false; scene.add(halo); scene.add(core);
+      var li = new THREE.PointLight(0xff8a2a, 0, 240, 2); li.position.set(x, 158, 40); scene.add(li);
+      FX.flash.push({ core: core, halo: halo }); FX.lights.push(li);
+    });
+    // gas dentro de cada cilindro, con el color del tiempo en que está (mismos colores que los cortes 2D)
+    var DECK = 147, CLIPA = [clipPlane];   // cara inferior de la culata (junta)
+    FX.gas3 = XC.map(function (x) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(K.BORE / 2 - 0.6, K.BORE / 2 - 0.6, 1, 40, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xff8c1e, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide }));
+      var cap = new THREE.Mesh(new THREE.CircleGeometry(K.BORE / 2 - 0.6, 40), m.material); cap.rotation.x = Math.PI / 2; cap.position.y = 0.5; m.add(cap);
+      m.position.set(x, 120, 0); m.renderOrder = 5; m.visible = false; scene.add(m); return m;
+    });
+    function rgba(str) { var v = /rgba?\(([^)]+)\)/.exec(str); if (!v) return [1, 0.5, 0.1, 0.6]; var a = v[1].split(',').map(Number); return [a[0] / 255, a[1] / 255, a[2] / 255, a[3] == null ? 1 : a[3]]; }
+    var EXIT = new THREE.Vector3(60, -200, -292);   // salida del silenciador
+    for (var si = 0; si < 4 * 3 * 2; si++) {
+      var sm = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0x9aa0a8, transparent: true, depthWrite: false, opacity: 0 }));
+      sm.renderOrder = 7; sm.visible = false; scene.add(sm); FX.smoke.push(sm);
+    }
+    // pulsos de gas caliente: de la lumbrera de escape de cada cilindro, por el colector 4-2-1, hasta el silenciador (recorrido ILUSTRATIVO)
+    FX.gas = XC.map(function (x) {
+      var cur = new THREE.CatmullRomCurve3([[x, 160, 70], [x, 120, 150], [x * 0.75, 30, 182], [x * 0.35, -110, 160], [0, -180, 40], [30, -195, -110], [60, -200, -200], [60, -200, -292]].map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }));
+      var ds = []; for (var k = 0; k < 6; k++) { var g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff7a2a, transparent: true, depthTest: false, depthWrite: false, opacity: 0 })); g.renderOrder = 7; g.visible = false; scene.add(g); ds.push(g); }
+      return { cur: cur, ds: ds };
+    });
+    function lerpC(a, b, t) { return a.clone().lerp(b, Math.max(0, Math.min(1, t))); }
+    var C_COLD = new THREE.Color(0x2f86d8), C_HOT = new THREE.Color(0xe8492e), C_OIL = new THREE.Color(0xd89b1d), C_OIL2 = new THREE.Color(0xf3c443);
+    var C_FIRE = new THREE.Color(0xffa040), C_SMOKE = new THREE.Color(0x8d939b);
+    function hash(n) { var x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
+    function fxPose(phi) {
+      var show = FX.on && expl < 0.02;
+      // explosiones: brillan al empezar la combustión de cada cilindro (de 0° a ~50° tras el punto muerto superior)
+      P.cyl.forEach(function (o, i) {
+        var al = K.local(phi, o.c), k = 0;
+        if (al < 55) k = al < 8 ? al / 8 : Math.pow(1 - (al - 8) / 47, 1.6);
+        var f = FX.flash[i];
+        f.core.visible = f.halo.visible = show && k > 0.01;
+        f.core.material.opacity = k; f.halo.material.opacity = k * 0.8;
+        f.core.scale.setScalar(26 + 30 * k); f.halo.scale.setScalar(60 + 90 * k);
+        FX.lights[i].intensity = show && gfx === 'detail' ? 2.2 * k : 0;
+      });
+      // gas caliente: sale al abrir el escape (~180°) y recorre el colector en ~360°
+      P.cyl.forEach(function (o, i) {
+        var d = R1.wrap(K.local(phi, o.c) - 180), G = FX.gas[i];
+        G.ds.forEach(function (g, k) {
+          var u = d / 380 - k * 0.035;
+          if (!show || u < 0 || u > 1) { g.visible = false; return; }
+          g.visible = true; g.position.copy(G.cur.getPointAt(u));
+          g.material.color.copy(lerpC(C_FIRE, C_SMOKE, u * 1.3)); g.material.opacity = 0.95 * (1 - u * 0.6);
+          g.scale.setScalar((22 - k * 2.2) * (1 - u * 0.3));
+        });
+      });
+      // gas de color entre la corona del pistón y la culata
+      P.cyl.forEach(function (o, i) {
+        var g = FX.gas3[i]; g.visible = show;
+        if (!show) return;
+        var geo = o.pis.geometry; if (!geo.boundingBox) geo.computeBoundingBox();
+        var crown = o.pis.position.y + geo.boundingBox.max.y * o.pis.scale.y, h = Math.max(1, DECK - crown);
+        g.scale.y = h; g.position.y = crown + h / 2;
+        var c = rgba(K.gasColor(K.local(phi, o.c)));
+        g.material.color.setRGB(c[0], c[1], c[2]); g.material.opacity = 0.72;
+        g.material.clippingPlanes = shellMode === 'corte' ? CLIPA : null;
+      });
+      // humo: una bocanada por cilindro cuando abre su escape (~180° tras el encendido), que sube, crece y se desvanece
+      var n = 0;
+      P.cyl.forEach(function (o) {
+        var d = R1.wrap(K.local(phi, o.c) - 180);
+        for (var j = 0; j < 3; j++) {
+          for (var b = 0; b < 2; b++) {
+            var sm = FX.smoke[n++], age = (d + j * 720) / 2160, seed = o.c * 7 + j * 3 + b + Math.floor((R1.clock.total - d) / 720) * 13;
+            if (!show || age > 1) { sm.visible = false; continue; }
+            var spread = 0.6 + hash(seed) * 0.8;
+            sm.visible = true;
+            sm.position.set(EXIT.x + 30 + 300 * Math.sqrt(age) + b * 10, EXIT.y + 10 + 170 * age * spread, EXIT.z - 20 - 90 * age + (hash(seed + 1) - 0.5) * 60 * age);
+            sm.scale.setScalar(30 + 150 * age * spread);
+            sm.material.color.copy(lerpC(C_FIRE, C_SMOKE, age * 6));
+            sm.material.opacity = (age < 0.05 ? age / 0.05 : 1) * 0.75 * (1 - age);
+            sm.material.rotation = hash(seed + 2) * 6 + age * 1.5;
+          }
+        }
+      });
+      // refrigerante: azul (frío) al salir de la bomba, se calienta en el motor (rojo) y se enfría en el radiador
+      var fr = P.flows.refrigeracion, fo = P.flows.aceite;
+      if (fr && fr.on) fr.dots.forEach(function (d) {
+        var u = d.userData.u || 0, h;
+        if (u < 0.18) h = u / 0.18; else if (u < 0.55) h = 1; else if (u < 0.85) h = 1 - (u - 0.55) / 0.3; else h = 0;
+        d.material.color.copy(lerpC(C_COLD, C_HOT, h));
+      });
+      if (fo && fo.on) fo.dots.forEach(function (d, i) { d.material.color.copy(lerpC(C_OIL, C_OIL2, 0.5 + 0.5 * Math.sin((d.userData.u || 0) * 40 + i))); d.scale.setScalar(fo.size * (0.8 + 0.35 * hash(i))); });
+    }
+    P.flows.aire = flow([[0, 250, 300], [0, 290, 200], [0, 300, 60], [0, 300, -40], [-30, 268, -72], [-30, 228, -62], [-30, 175, -30], [-30, 120, 0], [-30, 175, 70], [-30, 150, 150], [-15, 40, 175], [-5, -120, 150], [0, -190, -10], [60, -200, -190], [60, -200, -300], [0, 120, 320]], 0x6fb6ef, 50);
+
+    (function () {
+      var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 128; var cx = cv2.getContext('2d');
+      var gr = cx.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
+      var sh = new THREE.Mesh(new THREE.PlaneGeometry(1000, 760), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv2), transparent: true, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2; sh.position.y = -262; scene.add(sh);
+    })();
+
+    // ---------- etiqueta de escala
+    var allParts = {}; meshes.forEach(function (m) { allParts[m.userData.part] = 1; });
+
+    // ---------- piezas modeladas en Blender (data/models.js): reemplazan a las formas simples cuando cargan
+    var modelsState = 'none'; // none | loading | ready | failed
+    function loadModels() {
+      if (modelsState !== 'none') return;
+      if (window.R1_MODELS_GLB) return parseModels();
+      modelsState = 'loading'; setGfxLabel();
+      function addScript(src, ok) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { modelsState = 'failed'; setGfxLabel(); }; document.head.appendChild(sc); }
+      // el cargador glTF y el modelo (unos 10 MB) solo se piden en gráficos detallados
+      addScript(THREE.GLTFLoader ? 'data/models.js' : 'vendor/GLTFLoader.js', function () {
+        if (window.R1_MODELS_GLB) { modelsState = 'none'; parseModels(); return; }
+        addScript('data/models.js', function () { modelsState = 'none'; parseModels(); });
+      });
+    }
+    function parseModels() {
+      if (!window.R1_MODELS_GLB || !THREE.GLTFLoader) { modelsState = 'failed'; setGfxLabel(); return; }
+      modelsState = 'loading';
+      var firstNew = meshes.length;
+      try {
+        var bin = atob(window.R1_MODELS_GLB), buf = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+        new THREE.GLTFLoader().parse(buf.buffer, '', function (g) {
+          var by = {};
+          g.scene.updateMatrixWorld(true);
+          g.scene.traverse(function (o) { if (o.isMesh) by[o.name] = o; });
+          // el modelo viene cuantizado (KHR_mesh_quantization): se pasa a coma flotante antes de aplicar la posición del nodo
+          function toFloat(g) {
+            Object.keys(g.attributes).forEach(function (k) {
+              var at = g.attributes[k], n = at.itemSize, f = new Float32Array(at.count * n);
+              for (var i = 0; i < at.count; i++) { f[i * n] = at.getX(i); if (n > 1) f[i * n + 1] = at.getY(i); if (n > 2) f[i * n + 2] = at.getZ(i); if (n > 3) f[i * n + 3] = at.getW(i); }
+              g.setAttribute(k, new THREE.BufferAttribute(f, n));
+            });
+            return g;
+          }
+          function geoOf(n) { var o = by[n]; if (!o) return null; var gg = toFloat(o.geometry.clone()); gg.applyMatrix4(o.matrixWorld); return gg; }
+          function swap(mesh, n, reset) {
+            var gg = geoOf(n); if (!gg) return false;
+            mesh.userData.simple = { geo: mesh.geometry, rot: mesh.rotation.clone(), scale: mesh.scale.clone() };
+            mesh.geometry = gg; if (reset) { mesh.rotation.set(0, 0, 0); mesh.scale.set(1, 1, 1); }
+            mesh.userData.detail = { geo: gg, rot: mesh.rotation.clone(), scale: mesh.scale.clone() };
+            return true;
+          }
+          swap(ck, 'crankcase'); swap(blk, 'block'); swap(hd, 'head'); swap(cv, 'camcover'); swap(pan, 'oilpan');
+          if (!swap(bas, 'basket2', true)) swap(bas, 'basket', true); swap(c2, 'cover_clutch', true); swap(c1, 'cover_alt', true);
+          P.cyl.forEach(function (o) { if (swap(o.pis, 'piston')) o.pisOff = 0; swap(o.rod, 'rod'); });
+          var cg = geoOf('crank');
+          if (cg) {
+            crank.children.forEach(function (m) { if (m.userData && m.userData.part === 'f03-01') m.userData.retired = true; });
+            add(cg, 'cigueñal', 'f03-01', crank);
+          }
+          // segunda tanda: caja, escape, admisión y auxiliares
+          function byPart(id) { return meshes.filter(function (m) { return m.userData.part === id && !m.userData.retired; }); }
+          [1, 2, 3, 4, 5, 6].forEach(function (g) { var t = R1.trans.TEETH[g]; swap(P.gearMeshes[g][0], 'gear_' + t[0]); swap(P.gearMeshes[g][1], 'gear_' + t[1]); });
+          swap(ms, 'shaft_main', true); swap(ds, 'shaft_drive', true);
+          if (swap(P.drum, 'drum', true)) { /* el giro del tambor lo pone pose() */ }
+          [['fork1', 'f21-03'], ['fork2', 'f21-04'], ['fork3', 'f21-05'], ['forkbar', 'f21-06']].forEach(function (f) { var gg = geoOf(f[0]); if (gg) add(gg, 'caja', f[1]); });
+          var hg = geoOf('headers'); if (hg) { byPart('f15-01').forEach(function (m) { m.userData.retired = true; }); add(hg, 'escape', 'f15-01'); }
+          swap(cham, 'chamber'); swap(sil, 'silencer', true);
+          byPart('f12-01').forEach(function (m) { swap(m, 'tbody'); });
+          byPart('f11-15').forEach(function (m) { swap(m, 'funnel'); });
+          swap(abox, 'airbox'); swap(radM, 'radiator'); swap(ofilt, 'oilfilter');
+          swap(wpump, 'wpump', true); swap(smot, 'starter', true); swap(P.rotor, 'rotor', true);
+          // tercera tanda: distribución, culata y piezas pequeñas
+          P.cams.forEach(function (gC, j) {
+            var gg = geoOf(j === 0 ? 'cam_in' : 'cam_ex'); if (!gg) return;
+            gC.children.forEach(function (m) { if (m.userData) m.userData.retired = true; });
+            add(gg, 'distribucion', j === 0 ? 'f05-01' : 'f05-02', gC);
+          });
+          var vin = geoOf('valve_in'), vex = geoOf('valve_ex'), vsp = geoOf('vspring');
+          if (vin && vex && vsp) {
+            ['f04-01', 'f04-02', 'f04-03'].forEach(function (id) { byPart(id).forEach(function (m) { m.userData.retired = true; }); });
+            XC.forEach(function (x) {
+              [[-1, 'f04-01', vin], [1, 'f04-02', vex]].forEach(function (v) {
+                [-14, 14].forEach(function (dx) {
+                  var vm = add(v[2], 'culata', v[1]); vm.position.set(x + dx, 162, v[0] * 26); vm.rotation.x = v[0] * 0.2;
+                  var sm = add(vsp, 'culata', 'f04-03'); sm.position.set(x + dx, 178, v[0] * 22.5); sm.rotation.x = v[0] * 0.2;
+                });
+              });
+            });
+          }
+          byPart('f01-19').forEach(function (m) { swap(m, 'plug'); });
+          var bg = geoOf('balancer'); if (bg) { P.bal.children.forEach(function (m) { if (m.userData) m.userData.retired = true; }); add(bg, 'cigueñal', 'f03-14', P.bal); }
+          swap(boss, 'clutchboss', true); swap(pplate, 'pressureplate', true);
+          swap(opump, 'oilpump'); swap(ocool, 'oilcooler'); swap(therm, 'thermostat'); swap(tank, 'tank'); swap(cap, 'radcap');
+          ['f07-13', 'f07-14'].forEach(function (k) { swap(P[k], 'fan'); });
+          swap(stat, 'stator', true); swap(afil, 'airfilter'); swap(o2, 'o2sensor'); swap(exup, 'servo'); swap(aisv, 'aisvalve'); swap(drain, 'drainplug');
+          swap(ten, 'tensioner');
+          // cadena de distribución con eslabones reales que avanzan con el cigüeñal
+          var lg2 = geoOf('chainlink');
+          if (lg2) {
+            byPart('f05-03').forEach(function (m) { m.userData.retired = true; });
+            var N = 120, mSys = mat('distribucion'), mReal = realMat('dark');
+            var im = new THREE.InstancedMesh(lg2, mode === 'real' ? mReal : mSys, N);
+            im.userData = { sys: 'distribucion', part: 'f05-03', shell: false, front: false, mSys: mSys, mReal: mReal, baseSys: mSys.color.clone(), baseReal: mReal.color.clone(), opReal: 1 };
+            scene.add(im); meshes.push(im); P.chain = im; P.chainLen = chainCurve.getLength();
+          }
+          // cuarta tanda: balancines, primaria, discos, inyectores, uniones de admisión y selector
+          var fol = geoOf('follower'), rsh = geoOf('rockershaft');
+          if (fol) XC.forEach(function (x) {
+            [-1, 1].forEach(function (side) { [-14, 14].forEach(function (dx) {
+              var f = add(fol, 'culata', 'f04-12'); f.position.set(x + dx, 184, side * 30); if (side > 0) f.rotation.y = Math.PI;
+            }); });
+          });
+          if (rsh) [-1, 1].forEach(function (side) { [-90, 90].forEach(function (x) { var r = add(rsh, 'culata', 'f04-13'); r.position.set(x, 184, side * 14); }); });
+          var pg = geoOf('primary_crank'); if (pg) { var pm = add(pg, 'cigueñal', 'f03-01', crank); pm.position.x = W / 2 - 4; }
+          var cp = geoOf('clutchpack'); if (cp) add(cp, 'embrague', 'f19-05', P.clutch);
+          var inj = geoOf('injector');
+          if (inj) XC.forEach(function (x) {
+            var a1 = add(inj, 'admision', 'f12-19'); a1.position.set(x + 20, 238, -40); a1.rotation.x = -0.9;
+            var a2 = add(inj, 'admision', 'f11-28'); a2.position.set(x, 312, -70);
+          });
+          [['rail_sec', 'f11-19'], ['rail_pri', 'f12-09'], ['shifter', 'f22-09']].forEach(function (r) { var gg = geoOf(r[0]); if (gg) add(gg, r[0] === 'shifter' ? 'caja' : 'admision', r[1]); });
+          var boot = geoOf('intakeboot');
+          if (boot) XC.forEach(function (x, i) { var b = add(boot, 'admision', i < 2 ? 'f11-02' : 'f11-04'); b.position.set(x, 200, -52); b.rotation.x = -0.35; });
+          // quinta tanda: tapas de levas, bulones, pernos de culata, colador, abrazaderas, sensores y detalles
+          var cc = geoOf('camcap');
+          if (cc) [-30, 30].forEach(function (z) { [-180, -90, 0, 90, 180].forEach(function (x) { var m = add(cc, 'culata', 'f01-01'); m.position.set(x, 196, z); }); });
+          var pin = geoOf('pistonpin'); if (pin) P.cyl.forEach(function (o) { add(pin, 'cigueñal', 'f03-12', o.pis); });
+          var hb = geoOf('headbolt'); if (hb) [-62, 62].forEach(function (z) { [-180, -90, 0, 90, 180].forEach(function (x) { var m = add(hb, 'culata', 'f01-17'); m.position.set(x, 212, z); }); });
+          swap(strainer, 'strainer');
+          // carcasa de la caja (parte trasera del cárter): solo con las carcasas cerradas o transparentes
+          var gcg = geoOf('gearcase'); if (gcg) { var gcm = add(gcg, 'bloque', 'f16-01', null, true); gcm.userData.closedOnly = true; }
+          var clg = geoOf('clamp');
+          if (clg) [[hTop, 0], [hTop, 1], [hBot, 0], [hBot, 1]].forEach(function (c) {
+            var m = add(clg, 'refrigeracion', 'f07-20'); m.position.copy(c[0].getPointAt(c[1] ? 0.97 : 0.03));
+            m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), c[0].getTangentAt(c[1] ? 0.97 : 0.03));
+          });
+          var tg = geoOf('tps');
+          if (tg) { var t1 = add(tg, 'admision', 'f12-22'); t1.position.set(XC[0] - 40, 228, -62); var t2 = add(tg, 'admision', 'f12-21'); t2.position.set(XC[3] + 40, 228, -62); t2.rotation.y = Math.PI; }
+          var sv = geoOf('servo'); if (sv) { var ym = add(sv, 'admision', 'f11-10'); ym.position.set(150, 300, -135); }
+          var hs = geoOf('heatshield'); if (hs) { var h1 = add(hs, 'escape', 'f15-23'); h1.position.set(60, -168, -190); }
+          var fc = geoOf('fillercap'); if (fc) { var f1 = add(fc, 'embrague', 'f17-17'); f1.position.set(W / 2 + 64, 30, -95); }
+          FRONT['f21-03'] = 0;
+          for (var k = firstNew; k < meshes.length; k++) meshes[k].userData.detailOnly = true;
+          modelsState = 'ready'; applyGfx();
+        }, function () { modelsState = 'failed'; setGfxLabel(); });
+      } catch (e) { modelsState = 'failed'; setGfxLabel(); }
+    }
+
+    // ---------- tamaño y render
+    var need = true, active = false;
+    function resize() {
+      var w = host.clientWidth, h = host.clientHeight || w / 1.6;
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); need = true;
+    }
+    // ---------- despiece: cada pieza se separa según su sistema (dirección y distancia ILUSTRATIVAS)
+    var expl = 0;
+    var EXV = {
+      admision: [0, 230, -50], escape: [0, -70, 190], refrigeracion: [0, 40, 240], aceite: [0, -170, 0],
+      caja: [0, -50, -150], embrague: [150, 0, -40], arranque: [-60, 30, -170], generador: [-170, 0, 0],
+      culata: [0, 110, 0], distribucion: [0, 150, 0], bloque: [0, 45, 0], 'cigueñal': [0, 0, 0]
+    };
+    var EXP = { 'f01-21': [0, 190, 0], 'f01-20': [0, 75, 0], 'f16-01': [0, -95, 0], 'f17-12': [250, 0, -40], 'f17-01': [-250, 0, 0],
+      'f03-10': [0, 45, 0], 'f03-02': [0, 22, 0], 'f03-12': [0, 0, 0], 'f03-14': [0, -40, 70], 'f01-17': [0, 135, 0] };
+    function exVec(u) { var v = EXP[u.part] || EXV[u.sys] || [0, 0, 0]; return v; }
+    var GROUPS = null;
+    function applyExplode() {
+      if (!GROUPS) GROUPS = [[crank, 'cigueñal'], [P.bal, 'f03-14'], [P.clutch, 'embrague'], [P.mainG, 'caja'], [P.driveG, 'caja']].concat(P.cams.map(function (g) { return [g, 'distribucion']; }));
+      GROUPS.forEach(function (gp) {
+        var g = gp[0]; if (!g.userData.base) g.userData.base = g.position.clone();
+        var v = EXP[gp[1]] || EXV[gp[1]] || [0, 0, 0];
+        g.position.set(g.userData.base.x + v[0] * expl, g.userData.base.y + v[1] * expl, g.userData.base.z + v[2] * expl);
+      });
+      meshes.forEach(function (m) {
+        if (m.parent !== scene || /^f03-1[02]$|^f03-02$/.test(m.userData.part)) return;   // pistones y bielas los mueve pose()
+        if (!m.userData.base) m.userData.base = m.position.clone();
+        var v = exVec(m.userData);
+        m.position.set(m.userData.base.x + v[0] * expl, m.userData.base.y + v[1] * expl, m.userData.base.z + v[2] * expl);
+      });
+      Object.keys(P.flows).forEach(function (k) { if (expl > 0.02) P.flows[k].dots.forEach(function (d) { d.visible = false; }); });
+    }
+    function pose(phi) {
+      var a = rad(R1.wrap(phi, 360));
+      P.crank.rotation.x = a;
+      P.bal.rotation.x = -a;
+      P.cams.forEach(function (g) { g.rotation.x = a / 2; });
+      P.cyl.forEach(function (o) {
+        var al = K.local(phi, o.c) % 360, th = rad(al);
+        var py = K.R * Math.cos(th), pz = K.R * Math.sin(th);
+        var pinY = py + Math.sqrt(K.L * K.L - pz * pz);
+        o.pis.position.set(o.x, pinY + (o.pisOff == null ? 12 : o.pisOff) + 45 * expl, 0);
+        o.rod.position.set(o.x, (py + pinY) / 2 + 22 * expl, pz / 2);
+        o.rod.rotation.x = -Math.asin(pz / K.L);
+      });
+      // flujos de aceite y refrigerante (velocidad ligada al reloj del cigüeñal)
+      Object.keys(P.flows).forEach(function (k) {
+        var f = P.flows[k], n = f.dots.length, t = phi / 720 * 0.5;
+        f.dots.forEach(function (d, i) { d.visible = f.on; if (f.on) { var u = (((t + i / n) % 1) + 1) % 1; d.userData.u = u; d.position.copy(f.curve.getPointAt(u)); } });
+      });
+      fxPose(phi);
+      ['f07-13', 'f07-14'].forEach(function (k) { P[k].rotation.y = a * 3; });
+      if (P.chain) {
+        var dm = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), N = P.chain.count;
+        var adv = (R1.clock.total / 360) * 2 * Math.PI * 18 / P.chainLen; // avance: radio del piñón del cigüeñal (18) × ángulo girado
+        for (var i = 0; i < N; i++) {
+          var u = (((i / N + adv) % 1) + 1) % 1, pt = chainCurve.getPointAt(u), tg = chainCurve.getTangentAt(u);
+          q.setFromUnitVectors(up, tg); dm.compose(pt, q, new THREE.Vector3(1, 1, 1)); P.chain.setMatrixAt(i, dm);
+        }
+        P.chain.instanceMatrix.needsUpdate = true;
+      }
+      // embrague y caja según la marcha y la maneta (estado compartido R1.trans)
+      var Tr = R1.trans, engaged = Tr.clutch < 0.5, tot = R1.clock.total, aBas = rad(R1.wrap(tot / Tr.PRIMARY, 360));
+      // la campana engrana con el cigüeñal (67/41): gira al revés y más lenta
+      P.clutch.rotation.x = -aBas; P.pplate.position.x = 30 + 10 * Tr.clutch;
+      P.mainG.rotation.x = engaged ? -aBas : 0;
+      P.driveG.rotation.x = engaged && Tr.gear > 0 ? rad(R1.wrap(tot / Tr.PRIMARY / Tr.ratio(Tr.gear), 360)) : 0;
+      P.drum.rotation.x = rad([1, 0, 2, 3, 4, 5, 6].indexOf(Tr.gear) * 50);
+      Object.keys(P.gearMeshes).forEach(function (g) { P.gearMeshes[g].forEach(function (m) { m.material.emissive = new THREE.Color(+g === Tr.gear ? 0x7a3a00 : 0x000000); }); });
+      if (expl > 0 || explWas) { applyExplode(); explWas = expl > 0; }
+      need = true;
+    }
+    var explWas = false;
+    R1.clock.on(function (phi) { if (active) pose(phi); });
+    R1.trans.on(function () { if (active) pose(R1.clock.phi); });
+    controls.addEventListener('change', function () { need = true; });
+    var lastFrame = 0, frameSum = 0, frameN = 0, slowDismissed = false;
+    function loop() {
+      requestAnimationFrame(loop);
+      if (!active) return;
+      if (controls.enableDamping) controls.update();
+      if (need) {
+        var t0 = performance.now(); renderer.render(scene, camera); need = false;
+        if (gfx === 'detail' && modelsState === 'ready' && !slowDismissed) {
+          var now = performance.now(), dt = now - (lastFrame || now); lastFrame = now;
+          if (dt > 0 && dt < 1000) { frameSum += dt; frameN++; }
+          if (frameN >= 90) { if (frameSum / frameN > 55 && slowHint) slowHint.hidden = false; frameSum = 0; frameN = 0; }
+        }
+      }
+    }
+
+    // ---------- selección
+    var ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), down = null, xray = true, hiSys = null, hiParts = null;
+    function paint() {
+      if (typeof hovSaved !== 'undefined') { hovSaved = []; hovPart = null; }
+      xray = shellMode === 'xray';
+      meshes.forEach(function (m) {
+        var u = m.userData, on = hiParts ? hiParts[u.part] : (hiSys ? u.sys === hiSys : true);
+        var mt = mode === 'real' ? u.mReal : u.mSys; m.material = mt;
+        mt.color.copy(mode === 'real' ? u.baseReal : u.baseSys);
+        if (!on) mt.color.lerp(new THREE.Color(0x8a939c).convertSRGBToLinear(), 0.7);
+        mt.emissive = new THREE.Color(on && (hiSys || hiParts) ? 0x2a3550 : 0x000000);
+        var trans = u.shell && shellMode === 'xray';
+        var baseOp = mode === 'real' && u.opReal < 1 ? u.opReal : 1;
+        mt.opacity = trans ? (on && (hiSys || hiParts) ? 0.38 : 0.18) : baseOp;
+        mt.transparent = trans || baseOp < 1; mt.depthWrite = !trans;
+        mt.clippingPlanes = u.shell && shellMode === 'corte' ? [clipPlane] : null;
+        mt.side = u.shell && shellMode === 'corte' ? THREE.DoubleSide : (mt === u.mReal && u.part === 'f04-03' ? THREE.DoubleSide : THREE.FrontSide);
+        mt.clipShadows = true;
+        mt.vertexColors = !!(m.geometry.attributes && m.geometry.attributes.color);   // oclusión horneada en Blender
+        m.castShadow = !mt.transparent; m.receiveShadow = true;
+        var det = gfx === 'detail' && modelsState === 'ready';
+        m.visible = (det ? !u.retired : !u.detailOnly) && !(u.front && shellMode === 'corte') && !(u.closedOnly && shellMode === 'corte') && !u.seqHidden;
+        mt.needsUpdate = true;
+      });
+      need = true;
+    }
+    function shownInMode(m) { var det = gfx === 'detail' && modelsState === 'ready'; return det ? !m.userData.retired : !m.userData.detailOnly; }
+    function pickable() { return meshes.filter(function (m) { return m.visible && !(xray && m.userData.shell); }); }
+    function firstHit(hits) { for (var i = 0; i < hits.length; i++) { var o = hits[i].object; if (!(o.userData.shell && shellMode === 'corte' && hits[i].point.z > CLIPZ)) return hits[i]; } return null; }
+    var card = R1.h('div', { class: 'map-card', hidden: '' }); host.appendChild(card);
+    var hint = R1.h('div', { class: 'map-hint' }, 'Arrastra para girar · Ctrl + rueda o pellizco para acercar · toca una pieza'); host.appendChild(hint);
+    function showCard(sys, part) {
+      hiSys = sys; hiParts = null; paint();
+      var p = R1.part(part);
+      card.hidden = false;
+      card.innerHTML = '<h3>' + R1.esc(R1.SYS[sys]) + '</h3><p>Pieza tocada: <b>' + R1.esc(p ? p.nombre : part) + '</b></p>' +
+        '<div class="bar" style="margin:0"><button class="btn primary sm" type="button" data-a="corte">Abrir corte 2D</button><button class="btn sm" type="button" data-a="ficha">Ficha</button><button class="btn sm" type="button" data-a="x" aria-label="Cerrar">✕</button></div>';
+      card.querySelector('[data-a="corte"]').onclick = function () { R1.showView(SYS_VIEW[sys]); };
+      card.querySelector('[data-a="ficha"]').onclick = function () { R1.openFicha(part); };
+      card.querySelector('[data-a="x"]').onclick = function () { card.hidden = true; hiSys = null; paint(); };
+      R1.openFicha(part);
+    }
+    renderer.domElement.addEventListener('pointerdown', function (e) { down = { x: e.clientX, y: e.clientY }; tip.hidden = true; if (typeof setHover === 'function') setHover(null); });
+    // nombre de la pieza al pasar el cursor (solo ratón; en pantallas táctiles se usa el toque)
+    var tip = R1.h('div', { class: 'map-tip', role: 'tooltip' }); tip.hidden = true; host.appendChild(tip);
+    var lastMove = 0;
+    // brillo suave en todas las mallas de la pieza bajo el cursor (se guarda y se devuelve el brillo que tenían)
+    var hovPart = null, hovSaved = [];
+    function setHover(part) {
+      if (part === hovPart) return;
+      hovSaved.forEach(function (x) { x[0].emissive.copy(x[1]); }); hovSaved = [];
+      hovPart = part;
+      if (part) meshes.forEach(function (m) {
+        if (m.userData.part !== part || !m.visible) return;
+        var mt = m.material; if (!mt.emissive) return;
+        hovSaved.push([mt, mt.emissive.clone()]); mt.emissive.setRGB(0.10, 0.24, 0.55);
+      });
+      need = true;
+    }
+    renderer.domElement.addEventListener('pointerleave', function () { tip.hidden = true; setHover(null); });
+    renderer.domElement.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'mouse' || e.buttons) { tip.hidden = true; return; }
+      var now = performance.now(); if (now - lastMove < 60) return; lastMove = now;
+      var r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      var hit = firstHit(ray.intersectObjects(pickable(), false));
+      if (!hit) { tip.hidden = true; renderer.domElement.style.cursor = ''; setHover(null); return; }
+      var u = hit.object.userData, p = R1.part(u.part); setHover(u.part);
+      tip.innerHTML = '<b>' + R1.esc(p ? p.nombre : u.part) + '</b><span>' + R1.esc(R1.SYS[u.sys] || '') + '</span>';
+      tip.style.left = Math.min(e.clientX - r.left + 14, r.width - 220) + 'px'; tip.style.top = (e.clientY - r.top + 14) + 'px';
+      tip.hidden = false; renderer.domElement.style.cursor = 'pointer';
+    });
+    renderer.domElement.addEventListener('pointerleave', function () { tip.hidden = true; });
+    renderer.domElement.addEventListener('pointerup', function (e) {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+      var r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      var hit = firstHit(ray.intersectObjects(pickable(), false));
+      if (!hit && xray) hit = firstHit(ray.intersectObjects(shells, false));
+      if (hit) showCard(hit.object.userData.sys, hit.object.userData.part);
+    });
+    // teclado: flechas giran, +/- acercan
+    host.addEventListener('keydown', function (e) {
+      var off = camera.position.clone().sub(controls.target), sph = new THREE.Spherical().setFromVector3(off), used = true;
+      if (e.key === 'ArrowLeft') sph.theta -= 0.12; else if (e.key === 'ArrowRight') sph.theta += 0.12;
+      else if (e.key === 'ArrowUp') sph.phi = Math.max(0.15, sph.phi - 0.1); else if (e.key === 'ArrowDown') sph.phi = Math.min(Math.PI - 0.15, sph.phi + 0.1);
+      else if (e.key === '+' || e.key === '=') sph.radius = Math.max(controls.minDistance, sph.radius * 0.88);
+      else if (e.key === '-') sph.radius = Math.min(controls.maxDistance, sph.radius * 1.12);
+      else used = false;
+      if (used) { e.preventDefault(); camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph)); controls.update(); need = true; }
+    });
+
+    // ---------- leyenda de sistemas
+    var lg = R1.$('#mapLegend');
+    ['cigueñal', 'culata', 'distribucion', 'bloque', 'aceite', 'refrigeracion', 'embrague', 'caja', 'admision', 'escape', 'arranque', 'generador'].forEach(function (s) {
+      var b = R1.h('button', { class: 'chip', type: 'button', 'data-sys': s }, '<span class="sw" style="background:var(--sys-' + s + ')"></span>' + R1.esc(R1.SYS[s]));
+      b.addEventListener('click', function () {
+        var first = meshes.filter(function (m) { return m.userData.sys === s; })[0];
+        showCard(s, first.userData.part);
+      });
+      lg.appendChild(b);
+    });
+    var flowBtn = {};
+    function setFlow(k, on) { var fl = P.flows[k]; if (!fl) return; fl.on = on; flowBtn[k].setAttribute('aria-pressed', on ? 'true' : 'false'); pose(R1.clock.phi); }
+    [['aceite', 'Flujo de aceite'], ['refrigeracion', 'Flujo de refrigerante'], ['aire', 'Flujo de aire']].forEach(function (f) {
+      var b = R1.h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false' }, f[1]); flowBtn[f[0]] = b;
+      b.addEventListener('click', function () { setFlow(f[0], !P.flows[f[0]].on); });
+      lg.appendChild(b);
+    });
+    var fxb = R1.h('button', { class: 'chip fx-chip', type: 'button', 'aria-pressed': 'false' }, '🔥 Efectos: explosiones, humo, agua y aceite');
+    function setFx(on, flows) {
+      FX.on = on; fxb.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (flows !== false) { setFlow('aceite', on); setFlow('refrigeracion', on); }
+      if (on && shellMode === 'cerrado') { shellMode = 'corte'; xb.textContent = SHM[shellMode]; paint(); }
+      if (on && !R1.clock.playing && !R1.reduceMotion) R1.setPlaying(true);
+      pose(R1.clock.phi);
+    }
+    fxb.addEventListener('click', function () { setFx(!FX.on); });
+    lg.appendChild(fxb);
+    // sonido: un golpe sintetizado cada vez que un cilindro empieza su combustión, al ritmo del 3D (ILUSTRATIVO)
+    var sndb = R1.h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', title: 'Sonido sintetizado, no una grabación' }, '🔊 Sonido de cada explosión');
+    var sndOn = false, prevLoc = {};
+    sndb.addEventListener('click', function () {
+      sndOn = !sndOn; sndb.setAttribute('aria-pressed', sndOn ? 'true' : 'false'); prevLoc = {};
+      if (sndOn) { R1.enginePulse && R1.enginePulse(0.0001); if (!R1.clock.playing && !R1.reduceMotion) R1.setPlaying(true); R1.toast && R1.toast('Sonido sintetizado: un golpe por explosión, en el orden 1-3-2-4 (manual de servicio)'); }
+    });
+    lg.appendChild(sndb);
+    R1.clock.on(function (phi) {
+      if (!sndOn || !active || !R1.clock.playing) { prevLoc = {}; return; }
+      [1, 2, 3, 4].forEach(function (c) {
+        var a = K.local(phi, c), p = prevLoc[c];
+        if (p != null && p > 540 && a < 180 && R1.enginePulse) R1.enginePulse(0.75);   // pasó por 0°: empieza la combustión
+        prevLoc[c] = a;
+      });
+    });
+    var gb = R1.h('button', { class: 'chip', type: 'button' }, '');
+    // aviso de carga sobre el 3D (barra indeterminada: abriendo con doble clic el navegador no informa del progreso)
+    var loadPill = R1.h('div', { class: 'load-pill', role: 'status', 'aria-live': 'polite' }, '<span>Cargando piezas detalladas (unos 10 MB)… mientras tanto ves las formas simples</span><i></i>');
+    loadPill.hidden = true; host.appendChild(loadPill);
+    function setGfxLabel() {
+      if (loadPill) loadPill.hidden = !(gfx === 'detail' && modelsState === 'loading');
+      gb.textContent = gfx === 'simple' ? 'Gráficos: simples' : (modelsState === 'loading' ? 'Gráficos: cargando…' : (modelsState === 'failed' ? 'Gráficos: detallados (no cargaron)' : 'Gráficos: detallados'));
+      gb.setAttribute('aria-pressed', gfx === 'detail' ? 'true' : 'false');
+    }
+    // aplica el modo: geometrías detalladas o simples, posición de los pistones y resolución
+    function applyGfx() {
+      var det = gfx === 'detail' && modelsState === 'ready';
+      meshes.forEach(function (m) {
+        var v = det ? m.userData.detail : m.userData.simple; if (!v) return;
+        m.geometry = v.geo; m.rotation.copy(v.rot); m.scale.copy(v.scale);
+      });
+      P.cyl.forEach(function (o) { o.pisOff = det && o.pis.userData.detail ? 0 : null; });
+      renderer.setPixelRatio(pixelRatio()); resize();
+      renderer.shadowMap.enabled = gfx !== 'simple';
+      setGfxLabel(); paint(); pose(R1.clock.phi); placeGround();
+    }
+    // el suelo de las sombras, justo debajo de la pieza más baja
+    function placeGround() {
+      var b = new THREE.Box3();
+      meshes.forEach(function (m) { if (m.visible && !m.userData.shell) b.expandByObject(m); });
+      if (!b.isEmpty()) ground.position.y = b.min.y - 2;
+      need = true;
+    }
+    function setGfx(v) {
+      gfx = v; try { localStorage.setItem('r1.gfx', v); } catch (e) { /* nada */ }
+      slowHint.hidden = true;
+      if (v === 'detail' && modelsState !== 'ready') loadModels();
+      applyGfx();
+    }
+    gb.addEventListener('click', function () { setGfx(gfx === 'detail' ? 'simple' : 'detail'); });
+    lg.appendChild(gb);
+    // aviso si en modo detallado el 3D va lento
+    var slowHint = R1.h('div', { class: 'map-card', role: 'status' }); slowHint.hidden = true;
+    slowHint.innerHTML = '<p style="margin:0 0 8px">El 3D va lento en este equipo.</p><div class="bar" style="margin:0"><button class="btn primary sm" type="button" data-s>Usar gráficos simples</button><button class="btn sm" type="button" data-x>Seguir así</button></div>';
+    host.appendChild(slowHint);
+    slowHint.querySelector('[data-s]').onclick = function () { setGfx('simple'); };
+    slowHint.querySelector('[data-x]').onclick = function () { slowHint.hidden = true; slowDismissed = true; };
+    // ---------- orden de apriete interactivo (manual de sujeciones y torques: procedimientos P-1, P-4 y P-6)
+    var SEQ = {
+      culata: { titulo: 'Pernos de culata M9 × 10 (P-1)', fuente: 'Manual de torques, tabla pág. 2-18 y lámina 2-21', part: 'f01-17',
+        aviso: 'Orden de los números según la lámina 2-21 (vista desde arriba, admisión detrás). La posición exacta de cada perno es aproximada.',
+        // escape (delante, z = +62): 8 6 2 4 10 · admisión (detrás, z = −62): 9 3 1 5 7  (de izquierda a derecha, lado del cilindro 1 a la izquierda)
+        pernos: (function () { var xs = [-180, -90, 0, 90, 180], top = [8, 6, 2, 4, 10], bot = [9, 3, 1, 5, 7], o = [];
+          xs.forEach(function (x, i) { o.push({ n: top[i], p: [x, 214, 62] }); o.push({ n: bot[i], p: [x, 214, -62] }); }); return o; })(),
+        pasos: ['Apretar todos a 10 Nm, en orden', 'Apretar todos a 25 Nm, en orden', 'Apretar todos a 45 Nm, en orden', 'Uno por uno: aflojar, apretar a 15 Nm y girar 160°'],
+        extra: 'Aceite de motor en la rosca.', cam: [60, 660, 250], target: [0, 214, 0] },
+      embrague: { titulo: 'Pernos de la tapa del embrague M6 × 10 (P-6)', fuente: 'Manual de torques, tabla pág. 2-19 y láminas 2-22/2-23', part: 'f17-21',
+        aviso: 'Orden alrededor de la tapa según la lámina 2-23 (empieza arriba a la derecha y sigue en sentido horario). Posiciones aproximadas.',
+        pernos: (function () { var o = []; for (var k = 0; k < 10; k++) { var a = k * Math.PI * 2 / 10; o.push({ p: [W / 2 + 46, -20 + 91 * Math.sin(a), -85 - 91 * Math.cos(a)], sx: -(-85 - 91 * Math.cos(a) + 85), sy: 91 * Math.sin(a) }); } return o; })(),
+        pasos: ['Apretar todos a 6 Nm, en orden', 'Uno por uno: aflojar, apretar a 3,0 Nm y girar 90°'], cam: [W / 2 + 420, 40, -60], target: [W / 2 + 30, -20, -85] },
+      alternador: { titulo: 'Pernos de la tapa del alternador M6 × 8 (P-4)', fuente: 'Manual de torques, tabla pág. 2-18 y lámina 2-22', part: 'f17-08',
+        aviso: 'Orden alrededor de la tapa según la lámina 2-22 (empieza arriba a la derecha y sigue en sentido horario). Posiciones aproximadas.',
+        pernos: (function () { var o = []; for (var k = 0; k < 8; k++) { var a = k * Math.PI * 2 / 8; o.push({ p: [-W / 2 - 22, 76 * Math.sin(a), -76 * Math.cos(a)], sx: -76 * Math.cos(a), sy: 76 * Math.sin(a) }); } return o; })(),
+        pasos: ['Apretar todos a 6 Nm, en orden', 'Uno por uno: aflojar, apretar a 3,0 Nm y girar 90°'], cam: [-W / 2 - 420, 60, 40], target: [-W / 2, 0, 0] }
+    };
+    // numerar en sentido horario empezando arriba a la derecha (visto desde fuera de la tapa)
+    ['embrague', 'alternador'].forEach(function (k) {
+      var ps = SEQ[k].pernos; ps.forEach(function (b) { var ang = Math.atan2(b.sx, b.sy); if (ang < 0.15) ang += Math.PI * 2; b.ang = ang; });
+      ps.sort(function (a, b) { return a.ang - b.ang; }); ps.forEach(function (b, i) { b.n = i + 1; });
+    });
+    function numSprite(n) {
+      var c = document.createElement('canvas'); c.width = c.height = 64; var x = c.getContext('2d');
+      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(32, 32, 28, 0, Math.PI * 2); x.fill(); x.lineWidth = 5; x.strokeStyle = '#1c4ed8'; x.stroke();
+      x.fillStyle = '#142030'; x.font = 'bold 30px Segoe UI, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 32, 34);
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); sp.scale.set(22, 22, 1); sp.renderOrder = 10; return sp;
+    }
+    var seqState = null, seqGroup = new THREE.Group(); scene.add(seqGroup);
+    var seqPanel = R1.h('div', { class: 'map-card seq-card', role: 'region', 'aria-label': 'Orden de apriete' }); seqPanel.hidden = true; host.appendChild(seqPanel);
+    function seqDraw() {
+      var S = SEQ[seqState.k], tot = S.pernos.length, st = seqState;
+      S.pernos.forEach(function (b) {
+        var done = st.paso > 0 || (st.paso === 0 && b.n < st.n), cur = b.n === st.n;
+        b.mk.material.color.set(cur ? 0xf08a24 : (done || st.fin ? 0x1f9d55 : 0x9aa6b2)); b.mk.scale.setScalar(cur ? 1.6 : 1);
+      });
+      var last = st.paso === S.pasos.length - 1 && st.n === tot;
+      seqPanel.innerHTML = '<h3>' + R1.esc(S.titulo) + '</h3>' +
+        (st.fin ? '<p><b>¡Listo!</b> Todos los pasos completados.</p>' : '<p class="seq-step">Paso ' + (st.paso + 1) + ' de ' + S.pasos.length + ': <b>' + R1.esc(S.pasos[st.paso]) + '</b></p><p>Perno <b>' + st.n + '</b> de ' + tot + '</p>') +
+        (S.extra ? '<p class="small" style="margin:0 0 6px">' + R1.esc(S.extra) + '</p>' : '') +
+        '<div class="bar" style="margin:0 0 6px"><button class="btn sm" type="button" data-q="prev">◀ Anterior</button><button class="btn primary sm" type="button" data-q="next">' + (st.fin ? 'Reiniciar' : (last ? 'Terminar' : 'Siguiente ▶')) + '</button><button class="btn sm" type="button" data-q="x">Cerrar</button></div>' +
+        '<p class="warnbox" style="margin:0 0 4px">⚠ Verifica siempre en el manual de servicio antes de apretar.</p>' +
+        '<p class="small" style="margin:0">' + R1.esc(S.aviso) + ' Fuente: ' + R1.esc(S.fuente) + '.</p>';
+      seqPanel.querySelector('[data-q="next"]').onclick = function () { seqMove(1); };
+      seqPanel.querySelector('[data-q="prev"]').onclick = function () { seqMove(-1); };
+      seqPanel.querySelector('[data-q="x"]').onclick = seqClose;
+      need = true;
+    }
+    function seqMove(d) {
+      var S = SEQ[seqState.k], tot = S.pernos.length, st = seqState;
+      if (st.fin) { st.fin = false; st.paso = 0; st.n = 1; return seqDraw(); }
+      st.n += d;
+      if (st.n > tot) { if (st.paso < S.pasos.length - 1) { st.paso++; st.n = 1; } else { st.n = tot; st.fin = true; } }
+      if (st.n < 1) { if (st.paso > 0) { st.paso--; st.n = tot; } else st.n = 1; }
+      seqDraw();
+    }
+    function seqClose() {
+      seqPanel.hidden = true; seqGroup.clear(); seqState = null; meshes.forEach(function (m) { m.userData.seqHidden = false; }); cv.visible = true; R1.map3d.clear(); paint();
+    }
+    function seqOpen(k) {
+      var S = SEQ[k]; seqGroup.clear(); card.hidden = true;
+      if (k === 'culata') { shellMode = 'cerrado'; xb.textContent = SHM[shellMode]; }
+      else { shellMode = 'cerrado'; xb.textContent = SHM[shellMode]; }
+      if (k === 'culata') meshes.forEach(function (m) { if (m.userData.sys === 'admision') m.userData.seqHidden = true; });
+      paint(); if (k === 'culata') cv.visible = false;
+      S.pernos.forEach(function (b) {
+        var mk = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({ color: 0x9aa6b2, depthTest: false })); mk.renderOrder = 9;
+        mk.position.fromArray(b.p); seqGroup.add(mk); b.mk = mk;
+        var sp = numSprite(b.n); sp.position.fromArray(b.p); sp.position.y += 16; seqGroup.add(sp);
+      });
+      seqState = { k: k, paso: 0, n: 1, fin: false };
+      seqPanel.hidden = false; R1.map3d.view(S.cam, S.target); seqDraw();
+    }
+    var exWrap = R1.h('span', { class: 'chip ex-ctl' }, '<button type="button" class="ex-btn" aria-pressed="false">Despiezar</button><input type="range" min="0" max="1" step="0.01" value="0" aria-label="Separación del despiece">');
+    var exBtn = exWrap.querySelector('button'), exRg = exWrap.querySelector('input');
+    function setExpl(v) { expl = v; exRg.value = v; exBtn.textContent = v > 0.5 ? 'Armar' : 'Despiezar'; exBtn.setAttribute('aria-pressed', v > 0.5 ? 'true' : 'false'); pose(R1.clock.phi); }
+    exRg.addEventListener('input', function () { setExpl(+exRg.value); });
+    exBtn.addEventListener('click', function () {
+      var from = expl, to = expl > 0.5 ? 0 : 1, t0 = performance.now();
+      if (R1.reduceMotion) return setExpl(to);
+      (function st(t) { var k = Math.min(1, (t - t0) / 900), e = 0.5 - 0.5 * Math.cos(Math.PI * k); setExpl(from + (to - from) * e); if (k < 1) requestAnimationFrame(st); })(t0);
+    });
+    lg.appendChild(exWrap);
+    var sb = R1.h('select', { class: 'chip', 'aria-label': 'Orden de apriete' });
+    sb.innerHTML = '<option value="">Orden de apriete…</option><option value="culata">Culata (P-1)</option><option value="embrague">Tapa del embrague (P-6)</option><option value="alternador">Tapa del alternador (P-4)</option>';
+    sb.addEventListener('change', function () { if (sb.value) { R1.setPlaying(false); seqOpen(sb.value); } sb.value = ''; });
+    lg.appendChild(sb);
+    var mb = R1.h('button', { class: 'chip', type: 'button', 'aria-pressed': 'true' }, 'Aspecto real');
+    mb.addEventListener('click', function () { mode = mode === 'real' ? 'sys' : 'real'; mb.setAttribute('aria-pressed', mode === 'real' ? 'true' : 'false'); mb.textContent = mode === 'real' ? 'Aspecto real' : 'Colores por sistema'; paint(); });
+    lg.appendChild(mb);
+    var SHM = { corte: 'Carcasas: en corte', xray: 'Carcasas: transparentes', cerrado: 'Carcasas: cerradas' }, ORD = ['corte', 'xray', 'cerrado'];
+    var xb = R1.h('button', { class: 'chip', type: 'button' }, SHM[shellMode]);
+    xb.addEventListener('click', function () { shellMode = ORD[(ORD.indexOf(shellMode) + 1) % 3]; xb.textContent = SHM[shellMode]; paint(); });
+    lg.appendChild(xb);
+    var rb = R1.h('button', { class: 'chip', type: 'button' }, 'Vista inicial');
+    rb.addEventListener('click', function () { R1.map3d.view([640, 420, 780], [0, 40, 0]); });
+    lg.appendChild(rb);
+    R1.$('#mapNote').innerHTML = '<b>Escala:</b> calibre (79,0 mm) y carrera (50,9 mm) son reales. La separación entre cilindros, las alturas del bloque, la culata y el cárter, el largo de la biela, los piñones, la cadena y la posición del eje compensador son <b>aproximados (ilustrativo)</b>. Los cilindros se dibujan verticales. Las piezas de aceite y refrigeración (fase 2), el embrague y la caja (fase 3), la admisión, el escape y el arranque (fase 4) y el recorrido de los flujos están en posiciones <b>ilustrativas</b> (los dientes de los engranajes sí son reales): el orden de cada circuito sigue los diagramas del manual de servicio 2015 (págs. 2-35 y 2-51), pero el trazado dibujado es aproximado. En <b>aspecto real</b>, los colores y acabados (aluminio, acero, goma, tono de calor del escape) son <b>ilustrativos</b>; el escape se pinta de acero inoxidable como el de tu R1S. En la vista <b>en corte</b> se ocultan las piezas delanteras (radiador, colectores) para ver el interior. Los <b>efectos</b> (explosiones, gas caliente, humo y colores de aceite y refrigerante: azul frío, rojo caliente) son <b>ilustrativos</b>: el momento de cada explosión sigue el ciclo de cada cilindro y el orden 1-3-2-4, que sale del <b>manual de servicio 2015</b> (secuencia de PMS de compresión, págs. 3-7 y 3-8).';
+
+    // ---------- API pública (recorrido guiado y mantenimiento)
+    setFx(true, false);   // explosiones, gas de color y humo visibles desde el inicio
+    R1.map3d = {
+      setActive: function (v) { active = v; if (v) { resize(); pose(R1.clock.phi); } },
+      partIds: function () { var o = {}; meshes.forEach(function (m) { if (shownInMode(m)) o[m.userData.part] = 1; }); return Object.keys(o); },
+      highlightParts: function (ids) { hiSys = null; hiParts = null; if (ids && ids.length) { hiParts = {}; ids.forEach(function (i) { hiParts[i] = 1; }); } card.hidden = true; paint(); },
+      highlightSys: function (s) { hiParts = null; hiSys = s; paint(); },
+      clear: function () { hiParts = null; hiSys = null; card.hidden = true; paint(); },
+      has: function (id) { return meshes.some(function (m) { return m.userData.part === id && shownInMode(m); }); },
+      // lleva la cámara hasta una pieza y la resalta (si está oculta por la vista en corte, pasa a carcasas transparentes)
+      focus: function (id) {
+        var ms = meshes.filter(function (m) { return m.userData.part === id && shownInMode(m); });
+        if (!ms.length) return false;
+        if (shellMode === 'corte' && ms.some(function (m) { return m.userData.front || m.userData.shell; })) { shellMode = 'xray'; xb.textContent = SHM[shellMode]; }
+        hiSys = null; hiParts = {}; hiParts[id] = 1; card.hidden = true; paint();
+        var b = new THREE.Box3(); ms.forEach(function (m) { b.expandByObject(m); });
+        var c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z);
+        var dir = camera.position.clone().sub(controls.target).normalize();
+        var dist = Math.min(controls.maxDistance, Math.max(controls.minDistance, r * 2.2 + 160));
+        R1.map3d.view(c.clone().add(dir.multiplyScalar(dist)).toArray(), c.toArray());
+        var p = R1.part(id); card.hidden = false;
+        card.innerHTML = '<h3>' + R1.esc(p ? p.nombre : id) + '</h3><p>' + R1.esc(R1.SYS[ms[0].userData.sys] || '') + '</p><div class="bar" style="margin:0"><button class="btn sm" type="button" data-a="x">Quitar resaltado</button></div>';
+        card.querySelector('[data-a="x"]').onclick = function () { card.hidden = true; hiParts = null; paint(); };
+        return true;
+      },
+      // tarea de mantenimiento: resalta varias piezas, encuadra la cámara sobre ellas y muestra una tarjeta con los torques
+      task: function (title, ids, html) {
+        var ms = meshes.filter(function (m) { return ids.indexOf(m.userData.part) >= 0 && shownInMode(m); });
+        if (!ms.length) return false;
+        if (shellMode === 'corte' && ms.some(function (m) { return m.userData.front || m.userData.shell; })) { shellMode = 'xray'; xb.textContent = SHM[shellMode]; }
+        hiSys = null; hiParts = {}; ids.forEach(function (i) { hiParts[i] = 1; }); paint();
+        var b = new THREE.Box3(); ms.forEach(function (m) { b.expandByObject(m); });
+        var c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z);
+        var dir = camera.position.clone().sub(controls.target).normalize();
+        var dist = Math.min(controls.maxDistance, Math.max(controls.minDistance, r * 1.6 + 220));
+        R1.map3d.view(c.clone().add(dir.multiplyScalar(dist)).toArray(), c.toArray());
+        card.hidden = false;
+        card.innerHTML = '<h3>' + R1.esc(title) + '</h3>' + (html || '') + '<div class="bar" style="margin:6px 0 0"><button class="btn sm" type="button" data-a="x">Quitar resaltado</button></div>';
+        card.querySelector('[data-a="x"]').onclick = function () { card.hidden = true; hiParts = null; paint(); };
+        R1.$$('[data-pid]', card).forEach(function (bt) { bt.onclick = function () { R1.openFicha(bt.getAttribute('data-pid')); }; });
+        return true;
+      },
+      setFlow: function (k, on) { setFlow(k, on); },
+      flowsOff: function () { Object.keys(P.flows).forEach(function (k) { setFlow(k, false); }); },
+      explode: function (v) { setExpl(v); },
+      effects: function (on) { setFx(!!on); return FX.on; },
+      torqueSequence: function (k) { if (SEQ[k]) { seqOpen(k); return true; } return false; },
+      torqueNext: function () { if (seqState) seqMove(1); },
+      view: function (pos, target) {
+        var p0 = camera.position.clone(), t0 = controls.target.clone(), p1 = new THREE.Vector3().fromArray(pos), t1 = new THREE.Vector3().fromArray(target || [0, 60, 0]);
+        if (R1.reduceMotion) { camera.position.copy(p1); controls.target.copy(t1); controls.update(); need = true; return; }
+        var s0 = performance.now();
+        (function st(t) { var k = Math.min(1, (t - s0) / 900), e = 0.5 - 0.5 * Math.cos(Math.PI * k); camera.position.lerpVectors(p0, p1, e); controls.target.lerpVectors(t0, t1, e); controls.update(); need = true; if (k < 1) requestAnimationFrame(st); })(s0);
+      }
+    };
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(host); else window.addEventListener('resize', resize);
+    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeBg);
+    themeBg(); resize(); pose(R1.clock.phi); paint(); loop(); setGfxLabel(); if (gfx === 'detail') loadModels();
+  };
+})();
