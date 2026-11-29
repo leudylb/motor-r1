@@ -278,18 +278,21 @@
       });
       return new THREE.CanvasTexture(c);
     })();
+    var CW_COLD = new THREE.Color(0x2f86d8).convertSRGBToLinear(), CW_HOT = new THREE.Color(0xe8492e).convertSRGBToLinear();
     function flow(points, color, n, size, opt) {
       var curve = new THREE.CatmullRomCurve3(points.map(function (p) { var v = new THREE.Vector3(p[0], p[1], p[2]); if (v.z > 150) v.z += DZF; else tiltPt(v, wY(v.y)); return v; }), true);
       var len = curve.getLength();
-      var liq = R1.liquid(THREE, curve, len, { r: (size || 16) * 0.36, color: new THREE.Color(color), gap: 70, closed: true, noDepth: true, unlit: true, order: 6, op: 0.8, col: opt && opt.col });
+      var liq = R1.liquid(THREE, curve, len, { r: (size || 16) * 0.36, color: new THREE.Color(color), gap: 70, closed: true, noDepth: true, order: 6, op: 0.85, col: opt && opt.col });
       liq.mesh.visible = false; scene.add(liq.mesh);
       return { curve: curve, len: len, liq: liq, on: false, color: new THREE.Color(color), size: size || 16 };
     }
     P.flows = {
       aceite: flow([[0, -128, 0], [-40, -95, 0], [-40, -62, 10], [-110, -50, 120], [-90, -12, 168], [90, -12, 168], [-80, -70, 140], [-80, -40, 60], [0, 0, 0], [60, 60, 0], [60, 190, 0], [0, 190, -20], [-60, 120, -40], [0, -100, -20]], 0xd89b1d, 54, 17),
       refrigeracion: flow([[-W / 2 - 18, -40, 40], [-W / 2 + 10, 60, 50], [-100, 150, 55], [0, 185, 60], [-60, 200, 100], [-90, 230, 170], [-150, 225, 205], [0, 230, 215], [120, 140, 215], [0, 60, 230], [-150, 60, 225], [-230, 0, 150]], 0x2f86d8, 54, 19, { col: function (u, out) {
-        var h; if (u < 0.18) h = u / 0.18; else if (u < 0.55) h = 1; else if (u < 0.85) h = 1 - (u - 0.55) / 0.3; else h = 0;
-        return out.setHex(0x2f86d8).convertSRGBToLinear().lerp(new THREE.Color(0xe8492e).convertSRGBToLinear(), h); } })
+        // temperatura elegida (ILUSTRATIVO el reparto del color): con el motor frío todo va azul; caliente, rojo en el motor y se enfría en el radiador
+        var T = R1.coolTemp == null ? 85 : R1.coolTemp, heat = Math.max(0, Math.min(1, (T - 20) / 75)), h;
+        if (u < 0.18) h = u / 0.18; else if (u < 0.55) h = 1; else if (u < 0.85) h = 1 - (u - 0.55) / 0.3 * (T >= 71 ? 1 : 0.3); else h = T >= 71 ? 0 : 0.7;
+        return out.copy(CW_COLD).lerp(CW_HOT, h * heat); } })
     };
 
     // ---------- FASE 3: embrague y caja (detrás del cigüeñal; posiciones y tamaños ILUSTRATIVOS; dientes reales)
@@ -357,11 +360,30 @@
       var cap = new THREE.Mesh(new THREE.CircleGeometry(K.BORE / 2 - 0.6, 40), m.material); cap.rotation.x = Math.PI / 2; cap.position.y = 0.5; m.add(cap);
       m.position.set(x, 120, 0); m.renderOrder = 5; m.visible = false; scene.add(m); return m;
     });
+    var FLAME_FS = [
+      'uniform float uFront, uK, uTime, uR; varying vec3 vP;',
+      'float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
+      'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
+      '  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }',
+      'void main() {',
+      '  float d = length(vP - vec3(0.0, uR, 0.0)) / (uR * 1.42);',              // 0 en la bujía, 1 en el borde de la cámara
+      '  float nz = (vn(vP.xz * 0.16 + uTime * 2.5) - 0.5) * 0.22;',
+      '  float fr = uFront + nz;',
+      '  float inside = 1.0 - smoothstep(fr - 0.05, fr + 0.01, d);',
+      '  float rim = smoothstep(fr - 0.2, fr - 0.02, d) * inside;',                // frente de llama, más brillante
+      '  float fl = 0.8 + 0.4 * vn(vP.xz * 0.35 - vec2(0.0, uTime * 7.0));',
+      '  vec3 c = mix(vec3(0.95, 0.2, 0.02), vec3(1.0, 0.6, 0.1), rim) * fl + rim * 0.2;',
+      '  float sp = (1.0 - smoothstep(0.0, 0.22, d)) * (1.0 - smoothstep(0.08, 0.3, uFront));',   // chispa de la bujía
+      '  c = mix(c, vec3(1.0, 0.98, 0.9), sp); float a = max(inside * (0.5 + 0.5 * rim), sp) * uK;',
+      '  gl_FragColor = linearToOutputTexel(vec4(c, a));',
+      '}'].join('\n');
     // fuego de la explosión: llena la cámara de combustión (cúpula bajo la culata) y se extiende desde la bujía (ILUSTRATIVO)
     FX.flame = XC.map(function (x) {
-      var g = new THREE.SphereGeometry(K.BORE / 2 - 1, 32, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-      var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false }));
-      m.position.set(x, DECK - 1, 0); m.renderOrder = 8; m.visible = false; scene.add(m); return m;
+      var R = K.BORE / 2 - 1, g = new THREE.SphereGeometry(R, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+      var m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uFront: { value: 0 }, uK: { value: 0 }, uTime: { value: 0 }, uR: { value: R } },
+        vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: FLAME_FS, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+      m.scale.set(1, 0.62, 1); m.position.set(x, DECK - 1, 0); m.renderOrder = 8; m.visible = false; scene.add(m); return m;
     });
     function rgba(str) { var v = /rgba?\(([^)]+)\)/.exec(str); if (!v) return [1, 0.5, 0.1, 0.6]; var a = v[1].split(',').map(Number); return [a[0] / 255, a[1] / 255, a[2] / 255, a[3] == null ? 1 : a[3]]; }
     var EXIT = new THREE.Vector3(60, -200, -292);   // salida del silenciador
@@ -372,14 +394,14 @@
     // humo: penacho continuo que sale del silenciador, sube y se ensancha (ILUSTRATIVO)
     var plumeCur = new THREE.CatmullRomCurve3([EXIT.clone(), new THREE.Vector3(EXIT.x + 60, EXIT.y + 10, EXIT.z - 30), new THREE.Vector3(EXIT.x + 160, EXIT.y + 60, EXIT.z - 70),
       new THREE.Vector3(EXIT.x + 250, EXIT.y + 140, EXIT.z - 100), new THREE.Vector3(EXIT.x + 310, EXIT.y + 240, EXIT.z - 120)]);
-    FX.plume = R1.liquid(THREE, plumeCur, plumeCur.getLength(), { r: 9, gap: 90, order: 7, op: 0.38, unlit: true, grow: function (u) { return 1 + u * 5.5; },
+    FX.plume = R1.liquid(THREE, plumeCur, plumeCur.getLength(), { r: 9, gap: 90, order: 7, op: 0.75, soft: true, fade: true, wobble: 22, glow: 0.4, grow: function (u) { return 1 + u * 6.5; },
       col: function (u, out) { return out.setHex(0xffa040).convertSRGBToLinear().lerp(new THREE.Color(0x8d939b).convertSRGBToLinear(), Math.min(1, u * 5)); } });
     FX.plume.mat.roughness = 1; FX.plume.mesh.visible = false; scene.add(FX.plume.mesh);
     var C_FIRE = new THREE.Color(0xffa040), C_SMOKE = new THREE.Color(0x8d939b);
     // pulsos de gas caliente: de la lumbrera de escape de cada cilindro, por el colector 4-2-1, hasta el silenciador (recorrido ILUSTRATIVO)
     FX.gas = XC.map(function (x) {
       var cur = new THREE.CatmullRomCurve3([[x, 160, 70], [x, 120, 150], [x * 0.75, 30, 182], [x * 0.35, -110, 160], [0, -180, 40], [30, -195, -110], [60, -200, -200], [60, -200, -292]].map(function (q) { return tiltPt(new THREE.Vector3(q[0], q[1], q[2]), wH(q[1])); }));
-      var lq = R1.liquid(THREE, cur, cur.getLength(), { r: 8, gap: 50, noDepth: true, unlit: true, order: 7, op: 0.9,
+      var lq = R1.liquid(THREE, cur, cur.getLength(), { r: 9, gap: 50, noDepth: true, soft: true, glow: 0.9, order: 7, op: 1,
         col: function (u, out) { return out.copy(C_FIRE).lerp(C_SMOKE, Math.min(1, u * 1.3)); } });
       lq.mesh.visible = false; scene.add(lq.mesh);
       return { cur: cur, lq: lq };
@@ -395,9 +417,11 @@
         var al = K.local(phi, o.c), k = 0;
         if (al < 55) k = al < 8 ? al / 8 : Math.pow(1 - (al - 8) / 47, 1.6);
         var f = FX.flash[i];
-        fire[i] = k;
-        var fl = FX.flame[i]; fl.visible = show && k > 0.01;
-        if (fl.visible) { var sp = Math.min(1, al / 14); fl.scale.set(0.35 + 0.75 * sp, 0.6 + 0.5 * k, 0.35 + 0.75 * sp); fl.material.opacity = Math.min(0.92, 1.3 * k); fl.material.color.setHex(0xffd23a).lerp(C_FIRE2, 1 - k); }
+        // ILUSTRATIVO: chispa en la bujía (0°), el frente de llama cruza la cámara en ~22° y el fuego se apaga hacia los 70°
+        var kf = al < 70 ? (al < 26 ? 1 : 1 - (al - 26) / 44) : 0;
+        fire[i] = Math.max(k, kf * 0.8);
+        var fl = FX.flame[i], fu = fl.material.uniforms; fl.visible = show && kf > 0.01;
+        if (fl.visible) { fu.uFront.value = Math.min(1.15, 0.04 + al / 20); fu.uK.value = Math.min(1, kf * 1.15); fu.uTime.value = performance.now() / 1000; }
         FX.lights[i].intensity = show && gfx === 'detail' ? 2.2 * k : 0;
       });
       // gas caliente: sale al abrir el escape (~180°) y recorre el colector en ~360°
@@ -405,7 +429,7 @@
         var d = R1.wrap(K.local(phi, o.c) - 180), G = FX.gas[i], u = d / 380;
         var vis = show && u >= 0 && u < 1.25;
         G.lq.set(-d * 0.6, 1, vis); if (!vis) return;
-        G.lq.range(Math.max(0, u - 0.28), Math.min(1, u)); G.lq.mat.opacity = 0.9 * (1 - Math.min(1, u) * 0.55) * Math.min(1, (1.25 - u) * 4);
+        G.lq.range(Math.max(0, u - 0.3), Math.min(1, u)); G.lq.mat.opacity = (u < 0.08 ? 1.25 : 1) * (1 - Math.min(1, u) * 0.5) * Math.min(1, (1.25 - u) * 4);
       });
       // gas de color entre la corona del pistón y la culata
       P.cyl.forEach(function (o, i) {
@@ -422,7 +446,7 @@
       var puff = 0;
       P.cyl.forEach(function (o) { var d = R1.wrap(K.local(phi, o.c) - 180); puff += Math.exp(-d / 160); });
       FX.plume.set(R1.clock.total * 0.35, 1, showS);
-      if (showS) FX.plume.mat.opacity = 0.32 + 0.28 * Math.min(1, puff);
+      if (showS) FX.plume.mat.opacity = 0.55 + 0.4 * Math.min(1, puff);
       var n = 0;
       if (false) P.cyl.forEach(function (o) {
         var d = R1.wrap(K.local(phi, o.c) - 180);
@@ -643,9 +667,12 @@
         o.rod.rotation.x = -Math.asin(pz / K.L);
       });
       // flujos de aceite y refrigerante (velocidad ligada al reloj del cigüeñal)
+      // velocidad: sigue al reloj del cigüeñal y crece con las rpm elegidas (proporción ILUSTRATIVA)
+      var dT = R1.clock.total - (P.lastTotal == null ? R1.clock.total : P.lastTotal); P.lastTotal = R1.clock.total;
+      var rpmF = Math.max(0.2, Math.min(2.4, (R1.trans ? R1.trans.rpm : 6000) / 6000));
       Object.keys(P.flows).forEach(function (k) {
-        var f = P.flows[k], t = phi / 720 * 0.5;
-        f.liq.set((((t % 1) + 1) % 1) * f.len, 1, f.on && expl < 0.02);
+        var f = P.flows[k]; f.off = ((f.off || 0) + dT / 720 * 0.5 * f.len * rpmF) % f.len;
+        f.liq.set(f.off, 1, f.on && expl < 0.02);
       });
       fxPose(phi);
       ['f07-13', 'f07-14'].forEach(function (k) { P[k].rotation.y = a * 3; });
@@ -793,12 +820,28 @@
       lg.appendChild(b);
     });
     var flowBtn = {};
-    function setFlow(k, on) { var fl = P.flows[k]; if (!fl) return; fl.on = on; flowBtn[k].setAttribute('aria-pressed', on ? 'true' : 'false'); pose(R1.clock.phi); }
+    var fctl = R1.h('div', { class: 'flow-ctl', hidden: '' },
+      '<label>Régimen <input type="range" min="1000" max="14000" step="250" data-frpm aria-label="Régimen del motor en rpm"> <output data-frpmo></output></label>' +
+      '<label data-ftw>Temperatura del motor <input type="range" min="20" max="110" step="1" data-ftemp aria-label="Temperatura del refrigerante en grados"> <output data-ftempo></output></label>' +
+      '<span class="small">Más rpm: el aceite y el agua corren más rápido (proporción ilustrativa). El termostato abre a 71–85 °C (manual de servicio 2015).</span>');
+    var frpm = fctl.querySelector('[data-frpm]'), ftemp = fctl.querySelector('[data-ftemp]');
+    function syncFctl() {
+      var rpm = R1.trans ? R1.trans.rpm : 6000, T = R1.coolTemp == null ? 85 : R1.coolTemp;
+      frpm.value = rpm; fctl.querySelector('[data-frpmo]').textContent = rpm.toLocaleString('es') + ' rpm';
+      ftemp.value = T; fctl.querySelector('[data-ftempo]').textContent = T + ' °C' + (T < 71 ? ' · termostato cerrado' : T < 85 ? ' · termostato abriéndose' : ' · termostato abierto');
+      var any = Object.keys(P.flows).some(function (k) { return P.flows[k].on; }); fctl.hidden = !any;
+      fctl.querySelector('[data-ftw]').hidden = !P.flows.refrigeracion.on;
+    }
+    frpm.addEventListener('input', function () { if (R1.trans) R1.trans.set('rpm', +frpm.value); syncFctl(); });
+    ftemp.addEventListener('input', function () { R1.coolTemp = +ftemp.value; syncFctl(); pose(R1.clock.phi); });
+    if (R1.trans) R1.trans.on(function () { if (!fctl.hidden) syncFctl(); });
+    function setFlow(k, on) { var fl = P.flows[k]; if (!fl) return; fl.on = on; flowBtn[k].setAttribute('aria-pressed', on ? 'true' : 'false'); syncFctl(); pose(R1.clock.phi); }
     [['aceite', '🛢️ Aceite'], ['refrigeracion', '💧 Agua (refrigerante)'], ['aire', '🌬️ Aire']].forEach(function (f) {
       var b = R1.h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false' }, f[1]); flowBtn[f[0]] = b;
       b.addEventListener('click', function () { setFlow(f[0], !P.flows[f[0]].on); });
       lg.appendChild(b);
     });
+    lg.appendChild(fctl);
     var fxb = R1.h('button', { class: 'chip fx-chip', type: 'button', 'aria-pressed': 'false' }, '💥 Explosiones');
     var smb = R1.h('button', { class: 'chip fx-chip', type: 'button', 'aria-pressed': 'false' }, '💨 Humo');
     function setPart(kind, on) {

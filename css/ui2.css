@@ -331,3 +331,11 @@ kbd{display:inline-block;min-width:26px;text-align:center;padding:3px 8px;border
 .ficha-fig img{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}
 .ficha-fig figcaption{font-size:12px;color:var(--muted)}
 @media print{.ficha-fig{border:0;background:none}}
+
+/* régimen y temperatura del mapa 3D (aparecen con los flujos) */
+.flow-ctl{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.flow-ctl[hidden],.flow-ctl [hidden]{display:none}
+.flow-ctl label{display:flex;align-items:center;gap:8px;font-size:.88rem}
+.flow-ctl input[type=range]{width:150px}
+.flow-ctl output{min-width:7.5em;font-variant-numeric:tabular-nums;font-weight:600}
+.flow-ctl .small{flex-basis:100%;margin:0}

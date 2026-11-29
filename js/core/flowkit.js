@@ -6,21 +6,51 @@
   'use strict';
   var R1 = window.R1;
 
-  // Líquido continuo dentro de un recorrido: un núcleo con franjas suaves que corren a lo largo (en lugar de bolitas).
-  // R1.liquid(THREE, curva, largo, {r, color, gap, op, col}) → {mesh, set(off, rate, visible, colFn), dispose()}
-  var liqTex = null;
+  // Fluido continuo dentro de un recorrido, con un shader propio (dibujo ILUSTRATIVO):
+  //  · líquido: centro más intenso, borde más claro (como un líquido visto a través), reflejos y ondas que corren a lo largo;
+  //  · humo / gas (opt.soft): bordes difusos, remolinos que se mueven y se deshacen al final del recorrido.
+  // R1.liquid(THREE, curva, largo, {r, color, gap, op, col, closed, noDepth, order, grow, soft, glow, wobble})
+  //   → {mesh, mat, set(off, rate, visible, colFn), range(u0, u1), dispose()}
+  var LIQ_VS = [
+    'attribute vec3 color; uniform float uOff, uRep, uWob, uTime; varying vec2 vUv; varying vec3 vN, vV, vC;',
+    'void main() {',
+    '  vUv = uv; vC = color; vec3 p = position;',
+    '  if (uWob > 0.0) { float s = uv.x; p += vec3(sin(s * 9.0 + uTime * 1.7), cos(s * 7.0 + uTime * 1.3) * 0.6, sin(s * 5.0 - uTime * 1.1)) * uWob * s; }',
+    '  vec4 mv = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz;',
+    '  gl_Position = projectionMatrix * mv;',
+    '}'].join('\n');
+  var LIQ_FS = [
+    'uniform float uOff, uRep, uOpacity, uTime, uSoft, uGlow, uFade; varying vec2 vUv; varying vec3 vN, vV, vC;',
+    'float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
+    'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
+    '  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    'void main() {',
+    '  vec3 N = normalize(vN), V = normalize(vV); if (!gl_FrontFacing) N = -N;',
+    '  float edge = 1.0 - abs(dot(N, V));',            // 0 en el centro, 1 en el borde
+    '  float x = vUv.x * uRep - uOff;',               // coordenada a lo largo que avanza con el fluido
+    '  vec2 q = vec2(x * 2.0, vUv.y * 3.0);',
+    '  float n = vn(q) * 0.6 + vn(q * 2.3 + 7.1) * 0.4;',
+    '  vec3 c = vC; float a;',
+    '  if (uSoft > 0.5) {',
+    '    float sw = vn(vec2(x * 1.3 + uTime * 0.25, vUv.y * 4.0 + sin(x) * 0.8)) * 0.65 + vn(q * 3.1 - uTime * 0.3) * 0.35;',
+    '    a = pow(1.0 - edge, 1.3) * (0.35 + 0.75 * sw);',
+    '    if (uFade > 0.5) a *= smoothstep(0.0, 0.06, vUv.x) * (1.0 - smoothstep(0.55, 1.0, vUv.x));',
+    '    c *= 0.85 + 0.3 * sw; c += uGlow * vC * pow(1.0 - edge, 3.0) * 0.8;',
+    '  } else {',
+    '    vec3 L = normalize(vec3(0.35, 0.85, 0.4));',
+    '    float spec = pow(max(dot(reflect(-L, N), V), 0.0), 28.0);',
+    '    float band = smoothstep(0.55, 0.95, sin(x * 6.2832) * 0.5 + 0.5);',
+    '    float ripple = smoothstep(0.62, 0.9, n);',
+    '    c = mix(vC * 0.78, vC * 1.25 + 0.12, edge * edge) + vC * band * 0.18;',
+    '    c += (spec * (0.55 + 0.6 * ripple) + ripple * 0.12) * vec3(1.0);',
+    '    a = 0.72 + 0.28 * edge;',
+    '  }',
+    '  gl_FragColor = vec4(c, a * uOpacity);',
+    '  gl_FragColor = linearToOutputTexel(gl_FragColor);',
+    '}'].join('\n');
   R1.liquid = function (THREE, c, len, opt) {
-    if (!liqTex) {
-      var cv = document.createElement('canvas'); cv.width = 128; cv.height = 4; var g = cv.getContext('2d'), im = g.createImageData(128, 4);
-      for (var x = 0; x < 128; x++) {
-        var t = x / 128, w = Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * t), 2.2), v = Math.round(255 * (0.78 + 0.22 * w)), a = Math.round(255 * (0.5 + 0.5 * w));
-        for (var y = 0; y < 4; y++) { var k = (y * 128 + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = a; }
-      }
-      g.putImageData(im, 0, 0); liqTex = cv;
-    }
-    var tex = new THREE.CanvasTexture(liqTex); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
-    var gap = opt.gap || 40; tex.repeat.set(Math.max(1, len / gap), 1); tex.needsUpdate = true;
-    var segs = Math.max(8, Math.round(len / 6)), rad = 8;
+    var gap = opt.gap || 40;
+    var segs = Math.max(8, Math.round(len / 6)), rad = 12;
     var geo = new THREE.TubeGeometry(c, segs, opt.r || 3, rad, !!opt.closed);
     if (opt.grow) {   // radio variable a lo largo (p. ej. un penacho de humo que se ensancha)
       var pa = geo.attributes.position, ctr = new THREE.Vector3(), pv = new THREE.Vector3();
@@ -30,19 +60,23 @@
       }
       pa.needsUpdate = true; geo.computeBoundingSphere();
     }
-    var colored = !!opt.col, cols = null;
-    if (colored) { cols = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); }
-    var base = new THREE.Color(colored ? 0xffffff : opt.color);
-    var mat = opt.unlit ? new THREE.MeshBasicMaterial({ color: base, map: tex, vertexColors: colored, transparent: true, opacity: opt.op || 0.9, depthWrite: false, depthTest: !opt.noDepth, toneMapped: false })
-      : new THREE.MeshStandardMaterial({ color: base, map: tex, vertexColors: colored, emissive: colored ? 0x000000 : base.clone(), emissiveIntensity: 0.28,
-      roughness: 0.25, metalness: 0.05, transparent: true, opacity: opt.op || 0.9, depthWrite: false, depthTest: !opt.noDepth });
+    var cols = new Float32Array(geo.attributes.position.count * 3), base = new THREE.Color(opt.color == null ? 0xffffff : opt.color);
+    for (var ci = 0; ci < cols.length; ci += 3) { cols[ci] = base.r; cols[ci + 1] = base.g; cols[ci + 2] = base.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    var op = opt.op || 0.9;
+    var U = { uOff: { value: 0 }, uRep: { value: Math.max(1, len / gap) }, uOpacity: { value: op }, uTime: { value: 0 },
+      uSoft: { value: opt.soft ? 1 : 0 }, uGlow: { value: opt.glow || 0 }, uWob: { value: opt.wobble || 0 }, uFade: { value: opt.fade ? 1 : 0 } };
+    var mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: LIQ_VS, fragmentShader: LIQ_FS, transparent: true, depthWrite: false,
+      depthTest: !opt.noDepth, side: opt.soft ? THREE.DoubleSide : THREE.FrontSide });
+    mat.opacity = op;
     var mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = opt.order || 2;
-    var tc = new THREE.Color(), op = opt.op || 0.9;
+    mesh.onBeforeRender = function () { U.uOpacity.value = mat.opacity; };
+    var tc = new THREE.Color(), t0 = performance.now();
     return {
       mesh: mesh,
       set: function (off, rate, vis, colFn) {
         mesh.visible = vis; if (!vis) return;
-        tex.offset.x = -off / gap;
+        U.uOff.value = off / gap; U.uTime.value = (performance.now() - t0) / 1000;
         mat.opacity = op * Math.max(0.15, Math.min(1, rate));
         var fn = colFn || opt.col;
         if (fn) {
@@ -59,7 +93,7 @@
         geo.setDrawRange(a * rad * 6, Math.max(0, b - a) * rad * 6);
       },
       mat: mat,
-      dispose: function () { geo.dispose(); mat.dispose(); tex.dispose(); }
+      dispose: function () { geo.dispose(); mat.dispose(); }
     };
   };
 
@@ -121,7 +155,7 @@
         if (opt.part) { tube.userData = { part: opt.part, steps: steps, base: tm.color.clone() }; pickables.push(tube); }
         var liq = null;
         if ((opt.gap || 24) < 300) {
-          liq = R1.liquid(THREE, c, len, { r: opt.free ? Math.max(opt.r || 3, 6.5) : (opt.r || 5) * 0.62, color: col, gap: (opt.gap || 24) * 2.2, col: opt.col });
+          liq = R1.liquid(THREE, c, len, { r: opt.free ? Math.max(opt.r || 3, 6.5) : (opt.r || 5) * 0.62, color: col, gap: (opt.gap || 24) * 2.2, col: opt.col, soft: !!opt.free, glow: opt.glow || 0 });
           disposables.push(liq); scene.add(liq.mesh);
         }
         var P = { c: c, len: len, tube: tube, liq: liq, steps: steps, off: Math.random() * len, speed: opt.speed || 1, free: !!opt.free, solid: opt.solid != null, rate: opt.rate, col: opt.col, color: col };

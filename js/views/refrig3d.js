@@ -157,7 +157,7 @@
         ' <b>Bomba:</b> motor ' + R1.fmtInt(T.rpm) + ' rpm → bomba ≈ ' + R1.fmtInt(T.rpm / PUMP_RED) + ' rpm (calculado con la reducción 1,926).';
       need = true;
     }
-    ui.temp.addEventListener('input', function () { warming = false; ui.warm.setAttribute('aria-pressed', 'false'); temp = +ui.temp.value; syncTemp(); });
+    ui.temp.addEventListener('input', function () { warming = false; ui.warm.setAttribute('aria-pressed', 'false'); temp = +ui.temp.value; R1.coolTemp = Math.round(temp); syncTemp(); });
     ui.warm.addEventListener('click', function () { warming = !warming; if (warming && temp >= 95) temp = 20; ui.warm.setAttribute('aria-pressed', warming ? 'true' : 'false'); if (R1.reduceMotion && warming) { temp = 95; warming = false; ui.warm.setAttribute('aria-pressed', 'false'); } syncTemp(); });
     ui.fan.addEventListener('click', function () { fanOn = !fanOn; ui.fan.setAttribute('aria-pressed', fanOn ? 'true' : 'false'); ui.fan.textContent = fanOn ? 'Apagar ventiladores' : 'Encender ventiladores'; need = true; });
     var offT = T.on(function () { syncTemp(); });

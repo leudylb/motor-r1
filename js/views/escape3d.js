@@ -53,17 +53,17 @@
       PX.forEach(function (x, i) {
         var m = MERGE[i < 2 ? 0 : 1];
         H.route([V(x, 228, ZE), V(x, 215, ZE + 40), V(x * 0.95, 160, 150), V(x * 0.8, 80, 178), V(m.x, m.y, m.z)], [1, 2], { solid: 0x9aa0b4, op: 0.42, part: 'f15-01', r: 14, gap: 600, rate: function () { return 0; } });
-        H.route([V(x, 228, ZE), V(x, 215, ZE + 40), V(x * 0.95, 160, 150), V(x * 0.8, 80, 178), V(m.x, m.y, m.z)], [1, 2], { free: true, r: 3, gap: 12, speed: 1.4, col: grad(0, 0.35),
+        H.route([V(x, 228, ZE), V(x, 215, ZE + 40), V(x * 0.95, 160, 150), V(x * 0.8, 80, 178), V(m.x, m.y, m.z)], [1, 2], { free: true, glow: 0.8, r: 3, gap: 12, speed: 1.4, col: grad(0, 0.35),
           rate: (function (c) { return function () { var loc = K.local(R1.clock.phi, c); return loc > 170 && loc < 380 ? 1.5 : 0.12; }; })(i + 1) });
       });
       MERGE.forEach(function (m) {
         H.route([m, V(m.x * 0.6, -80, 160), ONE], [2], { solid: 0x9aa0b4, op: 0.42, part: 'f15-01', r: 20, gap: 600, rate: function () { return 0; } });
-        H.route([m, V(m.x * 0.6, -80, 160), ONE], [2, 4], { free: true, r: 3, gap: 16, col: grad(0.35, 0.5), rate: function () { return st.exup ? 1 : 0.55; } });
+        H.route([m, V(m.x * 0.6, -80, 160), ONE], [2, 4], { free: true, glow: 0.8, r: 3, gap: 16, col: grad(0.35, 0.5), rate: function () { return st.exup ? 1 : 0.55; } });
       });
       var o2 = [['f15-12', -1], ['f15-13', 1]].map(function (s) { var g = H.mesh(S, H.geo(new THREE.CylinderGeometry(6, 6, 34, 10)), M.dark, s[0], [3]); g.position.set(s[1] * 50, -55, 186); g.rotation.x = 0.9; return g; });
       var cham = H.see(H.mesh(S, H.geo(new THREE.BoxGeometry(200, 64, 170)), M.ti, 'f15-02', [4]), 0.35); cham.position.set(0, -190, 0);
-      H.route([ONE, V(0, -160, 100), V(0, -180, 60), V(-40, -190, 0), V(40, -195, -40), V(60, -200, -80)], [4, 5], { free: true, r: 3, gap: 18, col: grad(0.5, 0.7), rate: function () { return st.exup ? 1 : 0.55; } });
-      H.route([V(60, -200, -80), V(60, -200, -190), V(60, -200, -300), V(60, -200, -340)], [6], { free: true, r: 3, gap: 20, col: grad(0.7, 0.95), rate: function () { return st.exup ? 1 : 0.55; } });
+      H.route([ONE, V(0, -160, 100), V(0, -180, 60), V(-40, -190, 0), V(40, -195, -40), V(60, -200, -80)], [4, 5], { free: true, glow: 0.8, r: 3, gap: 18, col: grad(0.5, 0.7), rate: function () { return st.exup ? 1 : 0.55; } });
+      H.route([V(60, -200, -80), V(60, -200, -190), V(60, -200, -300), V(60, -200, -340)], [6], { free: true, glow: 0.8, r: 3, gap: 20, col: grad(0.7, 0.95), rate: function () { return st.exup ? 1 : 0.55; } });
       var sil = H.mesh(S, H.cylZ(42, 200, 24), M.ti, 'f15-18', [6]); sil.position.set(60, -200, -190);
       // EXUP: mariposa en la entrada de la cámara, polea, cables y servomotor
       var flap = H.mesh(S, H.geo(new THREE.CylinderGeometry(19, 19, 3, 24)), M.steel, 'f15-07', [5]); flap.position.set(0, -168, 82);
