@@ -11,6 +11,45 @@
 <link rel="stylesheet" href="css/nx.css">
 </head>
 <body>
+<!-- pantalla de entrada: se ve mientras carga la app (el contador sigue los archivos que van llegando); un toque o una tecla la saltan.
+     data-n = scripts + hojas de estilo de esta página (si se agregan archivos, actualizarlo; solo afecta al contador) -->
+<div class="ni" id="nxIntro" aria-hidden="true" data-n="60">
+  <div class="ni-row"><span class="ni-mark">motor r1</span><span>Guía de estudio</span><span>Yamaha YZF-R1 · 2015–2019</span></div>
+  <div class="ni-mid"><p class="ni-big"><span>El motor</span><span>por dentro</span></p></div>
+  <div class="ni-row ni-low"><span>998 cm³ · 4 cilindros · cigüeñal crossplane</span><span class="ni-ctr" id="nxIntroCtr">000</span><span id="nxIntroMsg">Cargando el motor…</span></div>
+  <div class="ni-bar"><i id="nxIntroBar"></i></div>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('nxIntro'), seen = false;
+  try { seen = sessionStorage.getItem('r1.intro') === '1'; sessionStorage.setItem('r1.intro', '1'); } catch (e) { /* sin almacenamiento */ }
+  if (seen || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { el.parentNode.removeChild(el); return; }
+  document.documentElement.classList.add('ni-on');
+  // progreso real: archivos de la página que ya llegaron (los scripts y hojas de estilo de index.html)
+  var total = +el.getAttribute('data-n') || 60, done = document.querySelectorAll('link[rel=stylesheet]').length;
+  window.R1_INTRO = { p: 0.04, total: total };
+  document.addEventListener('load', function (e) { var t = e.target; if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) { done++; I.p = Math.max(I.p, Math.min(0.9, done / total * 0.9)); } }, true);
+  var I = window.R1_INTRO, shown = 0, ending = false, gone = false, t0 = Date.now(), last = t0;
+  var ctr = document.getElementById('nxIntroCtr'), bar = document.getElementById('nxIntroBar');
+  function out() {
+    if (gone) return; gone = true;
+    el.classList.add('ni-out'); document.documentElement.classList.remove('ni-on');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
+  }
+  (function tick() {
+    if (gone) return;
+    var now = Date.now(); shown += (I.p - shown) * (1 - Math.exp(-(now - last) / 140)); last = now; if (I.p - shown < 0.004) shown = I.p;   // por tiempo, no por cuadros
+    ctr.textContent = String(Math.round(shown * 100)).padStart(3, '0'); bar.style.transform = 'scaleX(' + shown.toFixed(3) + ')';
+    requestAnimationFrame(tick);
+  })();
+  // la app llama a esto cuando el motor 3D ya está listo (o tras una espera máxima); al menos 1,2 s en pantalla para que se lea
+  I.finish = function () { if (ending) return; ending = true; setTimeout(function () { I.p = 1; setTimeout(out, 650); }, Math.max(0, 1200 - (Date.now() - t0))); };
+  I.msg = function (t) { var m = document.getElementById('nxIntroMsg'); if (m) m.textContent = t; };
+  function skip(e) { if (e.type === 'keydown' && (e.key === 'Tab' || e.key === 'Shift')) return; out(); }
+  el.addEventListener('pointerdown', skip); window.addEventListener('keydown', skip, { once: true });
+  setTimeout(out, 9000);   // por si algo falla: nunca se queda tapando la app
+})();
+</script>
 <div class="wrap">
   <nav class="nav" role="tablist" aria-label="Secciones">
     <button class="tab" role="tab" data-sec="inicio" aria-selected="true">Inicio</button>

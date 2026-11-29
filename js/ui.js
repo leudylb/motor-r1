@@ -151,7 +151,10 @@
   link('apple-touch-icon', 'icons/icon-192.png');
   link('icon', 'icons/icon.svg', { type: 'image/svg+xml' });
   var m = document.createElement('meta'); m.name = 'theme-color'; m.content = '#1c4ed8'; document.head.appendChild(m);
-  if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* sin service worker: la app funciona igual */ }); });
+  // en el servidor local de pruebas no se instala (guardaría copias viejas de los archivos que se están editando); con ?sw sí
+  var devHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]sw\b/.test(location.search);
+  if (devHost && navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
+  if ('serviceWorker' in navigator && !devHost) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* sin service worker: la app funciona igual */ }); });
 })();
 
 /* Transición suave al cambiar de sección y panel de atajos de teclado («?»). */

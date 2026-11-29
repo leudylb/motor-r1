@@ -519,11 +519,12 @@
       if (window.R1_MODELS_GLB) return parseModels();
       modelsState = 'loading'; setGfxLabel();
       function addScript(src, ok) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { modelsState = 'failed'; setGfxLabel(); }; document.head.appendChild(sc); }
-      // el cargador glTF y el modelo (unos 10 MB) solo se piden en gráficos detallados
-      addScript(THREE.GLTFLoader ? 'data/models.js' : 'vendor/GLTFLoader.js', function () {
-        if (window.R1_MODELS_GLB) { modelsState = 'none'; parseModels(); return; }
-        addScript('data/models.js', function () { modelsState = 'none'; parseModels(); });
-      });
+      // el cargador glTF, su descompresor (meshopt) y el modelo (unos 3 MB) se piden en orden, después de mostrar la app
+      var queue = [];
+      if (!THREE.GLTFLoader) queue.push('vendor/GLTFLoader.js');
+      if (!window.MeshoptDecoder) queue.push('vendor/meshopt_decoder.js');
+      queue.push('data/models.js');
+      (function next() { var u = queue.shift(); if (!u) { modelsState = 'none'; parseModels(); return; } addScript(u, next); })();
     }
     function parseModels() {
       if (!window.R1_MODELS_GLB || !THREE.GLTFLoader) { modelsState = 'failed'; setGfxLabel(); return; }
@@ -532,7 +533,8 @@
       try {
         var bin = atob(window.R1_MODELS_GLB), buf = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-        new THREE.GLTFLoader().parse(buf.buffer, '', function (g) {
+        var ldr = new THREE.GLTFLoader(); if (window.MeshoptDecoder) ldr.setMeshoptDecoder(window.MeshoptDecoder);
+        ldr.parse(buf.buffer, '', function (g) {
           var by = {};
           g.scene.updateMatrixWorld(true);
           g.scene.traverse(function (o) { if (o.isMesh) by[o.name] = o; });
@@ -645,7 +647,7 @@
           var fc = geoOf('fillercap'); if (fc) { var f1 = add(fc, 'embrague', 'f17-17'); f1.position.set(W / 2 + 64, 30, -95); }
           FRONT['f21-03'] = 0;
           for (var k = firstNew; k < meshes.length; k++) meshes[k].userData.detailOnly = true;
-          modelsState = 'ready'; P.applyTilt(); applyGfx();
+          modelsState = 'ready'; P.applyTilt(); applyGfx(); R1.modelsReady = true; try { document.dispatchEvent(new Event('r1:models')); } catch (e) { /* navegador antiguo */ }
         }, function () { modelsState = 'failed'; setGfxLabel(); });
       } catch (e) { modelsState = 'failed'; setGfxLabel(); }
     }

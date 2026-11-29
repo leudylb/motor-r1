@@ -66,6 +66,11 @@
       }).join('');
     root.appendChild(stage); root.appendChild(panel); root.appendChild(rail); root.appendChild(ribbon);
     wrap.parentNode.insertBefore(root, wrap);
+    // si la app arrancó en el mapa 3D, la ficha pudo quedar en la pestaña «Pieza» del mapa: vuelve a su cajón
+    if (side) {
+      [$('#stageCard'), $('#ficha'), $('#chips') && $('#chips').parentNode].forEach(function (n) { if (n && n.parentNode !== side) side.appendChild(n); });
+      var pt = $('.mt-tab[data-mt="pieza"]'); if (pt) { pt.hidden = true; if (pt.getAttribute('aria-selected') === 'true') { var st = $('.mt-tab[data-mt="sistemas"]'); if (st) st.click(); } }
+    }
     // el pie de página va al final del contenido
     var foot = wrap.querySelector('footer'); if (foot) main.appendChild(foot);
     wrap.appendChild(nav);   // el menú de pestañas original queda (oculto) para los atajos 1–9 y el teclado
@@ -269,6 +274,81 @@
     setTimeout(function () { fitView(true); shiftView(autoMode() && root.classList.contains('nx-open')); }, 200);
     // el visor ya está dentro del escenario: que tome su tamaño nuevo
     setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 50);
+    // ---------- teléfono: el panel es una hoja que sube desde abajo (asomada, media o entera)
+    var grab = R1.h('button', { type: 'button', class: 'nx-grab', 'aria-label': 'Mostrar más del panel', 'aria-expanded': 'false' });
+    panel.insertBefore(grab, panel.firstChild);
+    var SNAP = { peek: null, half: 0.42, full: 0 }, sheet = 'half';
+    // borde de arriba de la hoja, medido desde arriba de la pantalla (44 px = siempre se ve la barra con el nombre)
+    function sheetTop(k) { return k === 'peek' ? 'calc(100% - var(--rib) - var(--peek))' : 'calc(44px + (100% - 44px - var(--rib)) * ' + SNAP[k] + ')'; }
+    function setSheet(k) {
+      if (!NARROW.matches) { panel.style.removeProperty('--sheet-top'); panel.removeAttribute('data-sheet'); if (R1.map3d && R1.map3d.offset && !autoMode()) R1.map3d.offset(0, 0); return; }
+      sheet = k; panel.setAttribute('data-sheet', k); panel.style.setProperty('--sheet-top', sheetTop(k));
+      grab.setAttribute('aria-expanded', k === 'peek' ? 'false' : 'true');
+      grab.setAttribute('aria-label', k === 'full' ? 'Bajar el panel' : 'Mostrar más del panel');
+      // el motor sube para que se vea por encima de la hoja
+      if (R1.map3d && R1.map3d.offset && stage.getAttribute('data-show') === '3d') {
+        var sh = slot3d.clientHeight || 1, avail = root.clientHeight - 44 - ribbon.offsetHeight, cover = k === 'half' ? Math.max(0, avail * (1 - SNAP.half) - (root.clientHeight - stage.offsetHeight - ribbon.offsetHeight)) : 0;
+        R1.map3d.offset(0, k === 'full' ? 0 : Math.min(0.3, cover / sh / 2));
+      }
+    }
+    R1.nxSheet = setSheet;
+    grab.addEventListener('click', function () { setSheet(sheet === 'peek' ? 'half' : (sheet === 'half' ? 'full' : 'peek')); });
+    // arrastre del asa o del título: la hoja sigue al dedo y al soltar se queda en la posición más cercana (o hacia donde se lanzó)
+    var dg = null;
+    function dStart(e) { if (!NARROW.matches || (e.button && e.pointerType === 'mouse')) return; dg = { y: e.clientY, t: performance.now(), y0: panel.getBoundingClientRect().top, moved: false, id: e.pointerId }; }
+    function dMove(e) {
+      if (!dg || e.pointerId !== dg.id) return; var dy = e.clientY - dg.y;
+      if (!dg.moved && Math.abs(dy) < 6) return;
+      if (!dg.moved) { dg.moved = true; panel.classList.add('dragging'); try { e.target.setPointerCapture(e.pointerId); } catch (x) { /* sin captura */ } }
+      var top0 = root.getBoundingClientRect().top + 44, h = root.clientHeight - 44 - ribbon.offsetHeight, peekY = h - parseFloat(getComputedStyle(document.body).getPropertyValue('--peek'));
+      var y = Math.max(0, Math.min(peekY, dg.y0 - top0 + dy)); panel.style.setProperty('--sheet-top', (44 + y) + 'px'); dg.cur = y; dg.peekY = peekY; dg.h = h; dg.v = dy / Math.max(1, performance.now() - dg.t);
+    }
+    function dEnd() {
+      if (!dg) return; var d = dg; dg = null; panel.classList.remove('dragging'); if (!d.moved) return;
+      var h = d.h, pts = [['full', 0], ['half', SNAP.half * h], ['peek', d.peekY]];
+      var aim = d.cur + (d.v || 0) * 180, best = pts[0];
+      pts.forEach(function (p) { if (Math.abs(p[1] - aim) < Math.abs(best[1] - aim)) best = p; });
+      setSheet(best[0]);
+      var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; grab.addEventListener('click', stop, { capture: true, once: true }); setTimeout(function () { grab.removeEventListener('click', stop, true); }, 60);
+    }
+    [grab, title].forEach(function (n) { n.addEventListener('pointerdown', dStart); });
+    window.addEventListener('pointermove', dMove); window.addEventListener('pointerup', dEnd); window.addEventListener('pointercancel', dEnd);
+    title.addEventListener('click', function () { if (NARROW.matches && sheet === 'peek') setSheet('half'); });
+    // al tocar el motor la hoja baja; al cambiar de sección o abrir una ficha, sube
+    var sd2 = null;
+    stage.addEventListener('pointerdown', function (e) { sd2 = { x: e.clientX, y: e.clientY }; });
+    stage.addEventListener('pointermove', function (e) { if (sd2 && Math.hypot(e.clientX - sd2.x, e.clientY - sd2.y) > 12) { sd2 = null; if (NARROW.matches && sheet !== 'peek' && stage.getAttribute('data-show') === '3d' && !(side && side.classList.contains('open'))) setSheet('peek'); } });
+    stage.addEventListener('pointerup', function () { sd2 = null; });
+    var origFicha2 = R1.openFicha;
+    R1.openFicha = function () { var r = origFicha2.apply(this, arguments); if (NARROW.matches && sheet === 'peek') setSheet('half'); return r; };
+    var origShow2 = R1.showSection;
+    R1.showSection = function () { var r = origShow2.apply(this, arguments); if (NARROW.matches && sheet === 'peek') setSheet('half'); return r; };
+    if (NARROW.addEventListener) NARROW.addEventListener('change', function () { setSheet(NARROW.matches ? 'half' : sheet); });
+    // al elegir un corte, la hoja baja para dejar ver el dibujo entero
+    var vt = $('#viewTabs'); if (vt) vt.addEventListener('click', function (e) { if (e.target.closest('button') && NARROW.matches && sheet !== 'peek') setSheet('peek'); });
+    // cuando aparece una tarjeta sobre el motor (orden de apriete, quitar una pieza, desarmar, explosión paso a paso) la hoja baja para no taparla
+    var CARDS = '.seq-card,.rm-card,.gd-card,.cine';
+    function cardShown() { return $$(CARDS, stage).some(function (c) { return !c.hidden && c.offsetParent !== null; }); }
+    var cardWas = false;
+    if (window.MutationObserver) new MutationObserver(function () {
+      if (!NARROW.matches) return;
+      var now = cardShown(); if (now && !cardWas && NARROW.matches && sheet !== 'peek') setSheet('peek'); cardWas = now;
+    }).observe(stage, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+    setSheet('half');
+
+    // pantalla de entrada (index.html): la app ya está; se espera al modelo 3D detallado como mucho 2,5 s
+    var I = window.R1_INTRO;
+    if (I && I.finish) {
+      I.p = Math.max(I.p, 0.9);
+      if (R1.modelsReady) I.finish();
+      else {
+        if (I.msg) I.msg('Armando las piezas 3D…');
+        var creep = setInterval(function () { I.p = Math.min(0.97, I.p + 0.01); }, 120);
+        var fin = function () { clearInterval(creep); I.finish(); };
+        document.addEventListener('r1:models', fin, { once: true });
+        setTimeout(fin, 2500);
+      }
+    }
   }
   if (document.readyState === 'complete') init(); else window.addEventListener('load', function () { setTimeout(init, 0); });
 })();

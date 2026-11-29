@@ -40,57 +40,64 @@
     var p = R1.part(id);
     box = box || R1.$('#ficha');
     if (!p) { box.innerHTML = '<p>Pieza no encontrada.</p>'; return; }
-    var h = [];
-    h.push('<h2>' + R1.esc(p.nombre) + '</h2>');
-    h.push('<p class="cat">Catálogo de piezas 2015 · <b>fig. ' + p.figura + '</b> (' + R1.esc(p.figuraTitulo) + ') · ref. <b>' + R1.esc(p.ref) + '</b> · pág. ' + p.paginaCatalogo + '<br>' +
-      'Nombre en el catálogo: <i>' + R1.esc(p.nombreCatalogo) + '</i></p>');
+    var h = [], pad2 = function (n) { return String(n).padStart(2, '0'); }, sec = 0;
+    var num = function (v) { return /^[\d.\s–-]+$/.test(v) ? String(v).replace(/\./g, ',') : v; };
+    var srcBox = function (html) { return '<p class="fx-src"><b>Fuente</b> ' + html + '</p>'; };
+    var head = function (t, n) { sec++; return '<h3 class="fx-h"><span class="fx-hn">' + pad2(sec) + '</span>' + t + (n ? '<span class="fx-hc">' + n + '</span>' : '') + '</h3>'; };
+    // cabecera: lámina con figura y referencia del catálogo, nombre grande
+    h.push('<div class="fx-top"><span>Ficha</span><span class="fx-pill">fig. ' + pad2(p.figura) + ' · ref. ' + R1.esc(p.ref) + '</span><span>' + R1.esc(SYS[p.sistema] || p.sistema) + '</span></div>');
+    h.push('<h2 class="fx-name">' + R1.esc(p.nombre) + '</h2>');
+    h.push('<p class="fx-cat">En el catálogo: <i>' + R1.esc(p.nombreCatalogo) + '</i> · ' + R1.esc(p.figuraTitulo) + '</p>');
     var in3d = !!(R1.map3d && R1.map3d.has(id));
-    if (in3d && R1.map3d.snapshot) h.push('<figure class="ficha-fig" hidden><img alt="" width="300" height="170"><figcaption>La pieza en el mapa 3D</figcaption></figure>');
+    if (in3d && R1.map3d.snapshot) h.push('<figure class="ficha-fig fx-fig" hidden><img alt="" width="300" height="170"><figcaption>La pieza en el mapa 3D</figcaption></figure>');
     var acts = [];
-    if (R1.map3d && R1.map3d.has(id)) acts.push('<button class="btn sm primary" type="button" data-go3d>Ver en el 3D</button>');
+    if (in3d) acts.push('<button class="btn sm primary" type="button" data-go3d>Ver en el 3D</button>');
     (R1.viewsFor ? R1.viewsFor(id) : []).forEach(function (k) { acts.push('<button class="btn sm" type="button" data-gov="' + k + '">Corte: ' + R1.esc(window.R1_VIEWS[k].titulo.replace(/^\d+\s*·\s*/, '')) + '</button>'); });
     acts.push('<button class="btn sm" type="button" data-print="ficha">Imprimir o guardar PDF</button>');
     h.push('<div class="ficha-acts">' + acts.join('') + '</div>');
-    h.push('<p>' + R1.esc(p.funcion) + (p.funcionTipo === 'por tipo de pieza' ? ' <span class="small">(explicación general de este tipo de pieza)</span>' : '') + '</p>');
-    h.push('<table class="facts"><tbody>');
-    h.push('<tr><td>Número de pieza</td><td class="val">' + R1.esc(p.numeroPieza) + ' <span class="tag manual">Manual</span></td></tr>');
-    h.push('<tr><td>Cantidad por moto</td><td class="val">' + R1.esc(p.cantidad) + '</td></tr>');
-    h.push('<tr><td>Sistema</td><td class="val">' + R1.esc(SYS[p.sistema] || p.sistema) + '</td></tr>');
-    if (p.variantes && p.variantes.length) h.push('<tr><td>Variantes</td><td class="val">' + p.variantes.map(R1.esc).join(', ') + '</td></tr>');
-    h.push('</tbody></table>');
-    h.push('<span class="src">Fuente: ' + srcLine(['cat2015'], String(p.paginaCatalogo)) + '</span>');
+    h.push('<p class="fx-fn">' + R1.esc(p.funcion) + (p.funcionTipo === 'por tipo de pieza' ? ' <span class="small">(explicación general de este tipo de pieza)</span>' : '') + '</p>');
+    // cifras clave en rejilla
+    h.push('<dl class="fx-key">' +
+      '<div><dt>Número de pieza</dt><dd class="fx-big">' + R1.esc(p.numeroPieza) + '</dd><dd><span class="tag manual">Manual</span></dd></div>' +
+      '<div><dt>Cantidad por moto</dt><dd class="fx-big">' + R1.esc(p.cantidad) + '</dd></div>' +
+      '<div><dt>Página del catálogo</dt><dd class="fx-big">' + R1.esc(p.paginaCatalogo) + '</dd></div>' +
+      (p.variantes && p.variantes.length ? '<div class="fx-wide"><dt>Variantes</dt><dd>' + p.variantes.map(R1.esc).join(', ') + '</dd></div>' : '') +
+      '</dl>');
+    h.push(srcBox(srcLine(['cat2015'], String(p.paginaCatalogo))));
 
     if (p.datos && p.datos.length) {
-      h.push('<h3>Datos</h3><table class="facts"><tbody>');
+      h.push(head('Datos', p.datos.length) + '<ol class="fx-rows">');
       p.datos.forEach(function (d) {
-        var val = /^[\d.\s–-]+$/.test(d.valor) ? String(d.valor).replace(/\./g, ',') : d.valor;
-        var v = R1.esc(val) + (d.unidad && d.valor !== 'no publicado' ? ' ' + R1.esc(d.unidad) : '');
-        h.push('<tr><td>' + R1.esc(d.dato) + '<span class="src">Años: ' + R1.esc(d.anos) + '</span></td><td><span class="val">' + v + '</span> ' + tagFor(d) +
-          (d.operacion ? '<span class="src">Operación: ' + R1.esc(d.operacion) + '</span>' : '') +
-          (d.fuente && d.fuente.length ? '<span class="src">Fuente: ' + srcLine(d.fuente, d.pag) + '</span>' : '') +
-          (d.notas ? '<span class="src">' + R1.esc(d.notas) + '</span>' : '') + '</td></tr>');
+        var v = R1.esc(num(d.valor)) + (d.unidad && d.valor !== 'no publicado' ? ' <small>' + R1.esc(d.unidad) + '</small>' : '');
+        var meta = [];
+        if (d.fuente && d.fuente.length) meta.push('<b>Fuente</b> ' + srcLine(d.fuente, d.pag));
+        if (d.operacion) meta.push('<b>Operación</b> ' + R1.esc(d.operacion));
+        if (d.notas) meta.push(R1.esc(d.notas));
+        h.push('<li><div class="fx-l">' + R1.esc(d.dato) + '<span>Años ' + R1.esc(d.anos) + '</span></div>' +
+          '<div class="fx-v"><span class="val' + (/^[\d.,\s–-]+$/.test(d.valor) ? '' : ' fx-txt') + '">' + v + '</span>' + tagFor(d) + '</div>' +
+          (meta.length ? '<div class="fx-s">' + meta.join('<br>') + '</div>' : '') + '</li>');
       });
-      h.push('</tbody></table>');
+      h.push('</ol>');
     }
     if (p.torques && p.torques.length) {
-      h.push('<h3>Tornillos y torques</h3><p class="warnbox">⚠ Verifica siempre en el manual de servicio antes de apretar.</p>');
+      h.push(head('Tornillos y torques', p.torques.length) + '<p class="warnbox">⚠ Verifica siempre en el manual de servicio antes de apretar.</p><ol class="fx-rows">');
       p.torques.forEach(function (t) {
-        h.push('<div class="torque"><b>' + R1.esc(t.tornillo) + '</b>' + R1.esc(t.valor) + ' <span class="tag manual">Manual</span>' +
-          '<span class="src">Fuente: ' + srcLine(t.fuente) + ', tabla pág. ' + R1.esc(t.pag) + (t.refManual ? ' (' + R1.esc(t.refManual) + ')' : '') + '</span>' +
-          (t.notas ? '<span class="src">' + R1.esc(t.notas) + '</span>' : '') + '</div>');
+        h.push('<li class="torque"><div class="fx-l">' + R1.esc(t.tornillo) + '</div><div class="fx-v"><span class="val">' + R1.esc(t.valor) + '</span><span class="tag manual">Manual</span></div>' +
+          '<div class="fx-s"><b>Fuente</b> ' + srcLine(t.fuente) + ', tabla pág. ' + R1.esc(t.pag) + (t.refManual ? ' (' + R1.esc(t.refManual) + ')' : '') + (t.notas ? '<br>' + R1.esc(t.notas) : '') + '</div></li>');
       });
+      h.push('</ol>');
     }
     var wear = (window.R1_DESGASTE ? window.R1_DESGASTE.medidas : []).filter(function (d) { return d.p === id; });
     if (wear.length) {
       var f3 = function (x) { return (Math.round(x * 1000) / 1000).toString().replace('.', ','); };
-      h.push('<h3>Medidas estándar y límites de servicio</h3><table class="facts"><tbody>' + wear.map(function (d) {
-        return '<tr><td>' + R1.esc(d.m) + '<span class="src">Años: 2015</span></td><td><span class="val">' + (d.std ? (d.std[0] === d.std[1] ? f3(d.std[0]) : f3(d.std[0]) + '–' + f3(d.std[1])) + ' mm' : '—') + '</span>' +
-          (d.lim != null ? '<span class="src">Límite: ' + (d.dir === 'min' ? 'mínimo ' : 'máximo ') + f3(d.lim) + ' mm</span>' : '') + ' <span class="tag manual">Manual</span><span class="src">Fuente: ' + srcLine(['sm2015'], d.pag) + '</span></td></tr>';
-      }).join('') + '</tbody></table><p class="small" style="margin:4px 0 0">Compara tus medidas en Mantenimiento → «¿Está gastada?».</p>');
+      h.push(head('Medidas estándar y límites de servicio', wear.length) + '<ol class="fx-rows">' + wear.map(function (d) {
+        return '<li><div class="fx-l">' + R1.esc(d.m) + '<span>Años 2015</span></div><div class="fx-v"><span class="val">' + (d.std ? (d.std[0] === d.std[1] ? f3(d.std[0]) : f3(d.std[0]) + '–' + f3(d.std[1])) + ' <small>mm</small>' : '—') + '</span><span class="tag manual">Manual</span></div>' +
+          '<div class="fx-s">' + (d.lim != null ? '<b>Límite</b> ' + (d.dir === 'min' ? 'mínimo ' : 'máximo ') + f3(d.lim) + ' mm<br>' : '') + '<b>Fuente</b> ' + srcLine(['sm2015'], d.pag) + '</div></li>';
+      }).join('') + '</ol><p class="small" style="margin:4px 0 0">Compara tus medidas en Mantenimiento → «¿Está gastada?».</p>');
     }
     var notas = p.notas || [];
     if (notas.length) {
-      h.push('<h3>Notas</h3><ul class="small" style="padding-left:18px;margin:0">' + notas.map(function (n) { return '<li>' + R1.esc(n) + '</li>'; }).join('') + '</ul>');
+      h.push(head('Notas') + '<ul class="small fx-notes">' + notas.map(function (n) { return '<li>' + R1.esc(n) + '</li>'; }).join('') + '</ul>');
     }
     box.innerHTML = h.join('');
     // imagen 3D de la pieza (foto del mapa 3D, resaltada); se hace después de pintar la ficha para no retrasarla
