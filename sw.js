@@ -2,7 +2,7 @@
    e instalarla como app. Abriendo index.html con doble clic no se usa (los navegadores no lo permiten en file://).
    Estrategia: la app básica se guarda al instalar; el modelo 3D detallado y los videos se guardan la primera vez que se piden. */
 'use strict';
-var VERSION = 'r1-v25';
+var VERSION = 'r1-v26';
 var CORE = [
   './', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'css/app.css', 'css/ui2.css', 'css/shell.css',

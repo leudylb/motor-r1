@@ -638,18 +638,28 @@
       'f03-10': [0, 45, 0], 'f03-02': [0, 22, 0], 'f03-12': [0, 0, 0], 'f03-14': [0, -40, 70], 'f01-17': [0, 135, 0] };
     function exVec(u) { var v = EXP[u.part] || EXV[u.sys] || [0, 0, 0]; return v; }
     var GROUPS = null;
+    // implosión (armar por etapas): cada sistema vuelve a su sitio por turnos, acelerando hacia dentro.
+    // El ORDEN es ILUSTRATIVO (de dentro hacia fuera), no el orden de montaje del manual de servicio.
+    var IMPL_ORDER = ['cigueñal', 'piston', 'bloque', 'caja', 'aceite', 'embrague', 'culata', 'distribucion', 'generador', 'arranque', 'refrigeracion', 'admision', 'escape'];
+    var IMPL_STEP = 0.32, IMPL_DUR = 0.6, impl = null;   // impl: { s: segundos transcurridos, order: etapas presentes }
+    function exK(key) {
+      if (!impl) return expl;
+      var i = impl.order.indexOf(key); if (i < 0) i = impl.order.length - 1;
+      var l = Math.max(0, Math.min(1, (impl.s - i * IMPL_STEP) / IMPL_DUR));
+      return 1 - l * l * l;   // empieza despacio y entra rápido: efecto de implosión
+    }
     function applyExplode() {
-      if (!GROUPS) GROUPS = [[crank, 'cigueñal'], [P.bal, 'f03-14'], [P.clutch, 'embrague'], [P.mainG, 'caja'], [P.driveG, 'caja']].concat(P.cams.map(function (g) { return [g, 'distribucion']; }));
+      if (!GROUPS) GROUPS = [[crank, 'cigueñal', 'cigueñal'], [P.bal, 'f03-14', 'cigueñal'], [P.clutch, 'embrague', 'embrague'], [P.mainG, 'caja', 'caja'], [P.driveG, 'caja', 'caja']].concat(P.cams.map(function (g) { return [g, 'distribucion', 'distribucion']; }));
       GROUPS.forEach(function (gp) {
         var g = gp[0]; if (!g.userData.base) g.userData.base = g.position.clone();
-        var v = EXP[gp[1]] || EXV[gp[1]] || [0, 0, 0];
-        g.position.set(g.userData.base.x + v[0] * expl, g.userData.base.y + v[1] * expl, g.userData.base.z + v[2] * expl);
+        var v = EXP[gp[1]] || EXV[gp[1]] || [0, 0, 0], k = exK(gp[2]);
+        g.position.set(g.userData.base.x + v[0] * k, g.userData.base.y + v[1] * k, g.userData.base.z + v[2] * k);
       });
       meshes.forEach(function (m) {
         if (m.parent !== scene || /^f03-1[02]$|^f03-02$/.test(m.userData.part)) return;   // pistones y bielas los mueve pose()
         if (!m.userData.base) m.userData.base = m.position.clone();
-        var v = exVec(m.userData);
-        m.position.set(m.userData.base.x + v[0] * expl, m.userData.base.y + v[1] * expl, m.userData.base.z + v[2] * expl);
+        var v = exVec(m.userData), k = exK(m.userData.sys);
+        m.position.set(m.userData.base.x + v[0] * k, m.userData.base.y + v[1] * k, m.userData.base.z + v[2] * k);
       });
       Object.keys(P.flows).forEach(function (k) { if (expl > 0.02) P.flows[k].liq.mesh.visible = false; });
     }
@@ -662,8 +672,9 @@
         var al = K.local(phi, o.c) % 360, th = rad(al);
         var py = K.R * Math.cos(th), pz = K.R * Math.sin(th);
         var pinY = py + Math.sqrt(K.L * K.L - pz * pz);
-        o.pis.position.set(o.x, pinY + (o.pisOff == null ? 12 : o.pisOff) + 45 * expl, 0);
-        o.rod.position.set(o.x, (py + pinY) / 2 + 22 * expl, pz / 2);
+        var kp = exK('piston');
+        o.pis.position.set(o.x, pinY + (o.pisOff == null ? 12 : o.pisOff) + 45 * kp, 0);
+        o.rod.position.set(o.x, (py + pinY) / 2 + 22 * kp, pz / 2);
         o.rod.rotation.x = -Math.asin(pz / K.L);
       });
       // flujos de aceite y refrigerante (velocidad ligada al reloj del cigüeñal)
@@ -822,6 +833,7 @@
       ray.setFromCamera(ndc, camera);
       var hit = firstHit(ray.intersectObjects(pickable(), false));
       if (!hit && xray) hit = firstHit(ray.intersectObjects(shells, false));
+      if (hit && rm && hit.object.userData.part === rm.part) { e.preventDefault(); rmAnim(rm.t > 0.5 ? 0 : 1); return; }
       if (hit) { e.preventDefault(); rmOpen(hit.object.userData.part); }
     });
     // teclado: flechas giran, +/- acercan
@@ -1026,7 +1038,8 @@
     var ghostMat = new THREE.MeshBasicMaterial({ color: 0xf08a24, transparent: true, opacity: 0.22, depthWrite: false, wireframe: false });
     function ease(t) { return t * t * (3 - 2 * t); }
     function rmApply() {
-      var t = rm.t, e = ease(t);
+      var t = rm.t, e = rm.goingIn ? 1 - Math.pow(1 - t, 3) : ease(t);
+      if (rm.goingIn && t < 0.06) e -= Math.sin(t / 0.06 * Math.PI) * 0.012;   // pequeño rebote al encajar
       // al empezar a salir (y al terminar de entrar) la pieza "se suelta" con un pequeño temblor
       var sh = t > 0 && t < 0.14 ? Math.sin(t * 140) * 3 * (1 - t / 0.14) : 0;
       rm.items.forEach(function (it) { it.m.position.copy(it.base).addScaledVector(it.dir, rm.dist * e + sh); });
@@ -1036,13 +1049,14 @@
     }
     function rmState() { return rm.t <= 0.001 ? 'dentro' : (rm.t >= 0.999 ? 'fuera' : 'medio'); }
     function rmAnim(to, done) {
-      if (!rm) return; var from = rm.t, t0 = performance.now(), ms = 1100 * Math.abs(to - from) + 1;
+      if (!rm) return; var from = rm.t, t0 = performance.now(), ms = (to < from ? 750 : 1100) * Math.abs(to - from) + 1;
+      rm.goingIn = to < from;
       var id = rm.anim = {};
       if (R1.reduceMotion) { rm.t = to; rmApply(); rm.anim = null; rmArrived(); return; }
       (function step() {
         if (!rm || rm.anim !== id) return;
         var k = Math.min(1, (performance.now() - t0) / ms); rm.t = from + (to - from) * k; rmApply(); rmSync();
-        if (k < 1) requestAnimationFrame(step); else { rm.anim = null; rmArrived(); if (done) done(); }
+        if (k < 1) requestAnimationFrame(step); else { rm.anim = null; rm.goingIn = false; rmArrived(); if (done) done(); }
       })();
     }
     // al llegar a un extremo: si vuelve a su sitio, destello de "encajada"
@@ -1051,7 +1065,9 @@
       if (st === 'dentro' && rm.wasOut) {
         rm.placed = true;
         var saved = rm.items.map(function (it) { var mt = it.m.material; return [mt, mt.emissive ? mt.emissive.clone() : null]; });
-        saved.forEach(function (x) { if (x[1]) x[0].emissive.setRGB(0.1, 0.55, 0.25); });
+        saved.forEach(function (x) { if (x[1]) x[0].emissive.setRGB(0.15, 0.75, 0.3); });
+        rmGhosts.forEach(function (g) { g.visible = true; g.scale.multiplyScalar(1.06); });
+        setTimeout(function () { rmGhosts.forEach(function (g) { g.scale.divideScalar(1.06); g.visible = false; }); need = true; }, 260);
         need = true;
         setTimeout(function () { saved.forEach(function (x) { if (x[1]) x[0].emissive.copy(x[1]); }); need = true; }, 650);
       }
@@ -1067,7 +1083,7 @@
       var p = R1.part(rm.part), name = p ? p.nombre : rm.part, st = rmState();
       var tq = (p && p.torques || []).slice(0, 3);
       var gu = (window.R1_GUIAS || []).filter(function (g) { return g.piezas.indexOf(rm.part) >= 0; })[0];
-      var msg = st === 'fuera' ? '<b>La pieza está fuera.</b> Gira la vista para verla por todos lados. Para colocarla, arrástrala de vuelta a su silueta o pulsa «Poner».'
+      var msg = st === 'fuera' ? '<b>La pieza está fuera.</b> Gira la vista para verla por todos lados. Para colocarla, arrástrala de vuelta a su silueta, pulsa «Poner» o haz doble clic sobre ella.'
         : (rm.placed ? '<b>✓ Colocada en su sitio.</b> Puedes volver a quitarla o cerrar.'
         : '<b>Arrastra la pieza</b> con el ratón (o el dedo) siguiendo la flecha naranja, o pulsa «Quitar».');
       rmPanel.innerHTML = '<h3>' + R1.esc(name) + '</h3>' +
@@ -1186,8 +1202,36 @@
     var exBtn = exWrap.querySelector('button'), exRg = exWrap.querySelector('input');
     function setExpl(v) { expl = v; exRg.value = v; exBtn.textContent = v > 0.5 ? 'Armar' : 'Despiezar'; exBtn.setAttribute('aria-pressed', v > 0.5 ? 'true' : 'false'); pose(R1.clock.phi); }
     exRg.addEventListener('input', function () { setExpl(+exRg.value); });
+    var implToast = R1.h('div', { class: 'impl-toast', role: 'status', 'aria-live': 'polite' }); implToast.hidden = true; host.appendChild(implToast);
+    function implode() {
+      if (rm) rmClose();
+      var have = {}; meshes.forEach(function (m) { if (m.visible) have[m.userData.sys] = 1; }); have.piston = 1;
+      var order = IMPL_ORDER.filter(function (k) { return have[k]; });
+      if (expl < 0.999) setExpl(1);
+      if (R1.reduceMotion) return setExpl(0);
+      impl = { s: 0, order: order }; exBtn.disabled = true; exRg.disabled = true;
+      var total = (order.length - 1) * IMPL_STEP + IMPL_DUR, t0 = performance.now(), lastStage = -1;
+      implToast.hidden = false;
+      (function st() {
+        if (!impl) return;
+        impl.s = (performance.now() - t0) / 1000;
+        var cur = Math.min(order.length - 1, Math.floor(impl.s / IMPL_STEP));
+        if (cur !== lastStage) {
+          lastStage = cur; var k = order[cur];
+          implToast.innerHTML = '<b>Armando</b> ' + (cur + 1) + ' / ' + order.length + ' · ' + R1.esc(k === 'piston' ? 'Pistones y bielas' : (R1.SYS[k] || k));
+        }
+        exRg.value = Math.max(0, 1 - impl.s / total);
+        pose(R1.clock.phi);
+        if (impl.s < total) requestAnimationFrame(st);
+        else {
+          impl = null; exBtn.disabled = false; exRg.disabled = false; setExpl(0);
+          implToast.innerHTML = '<b>✓ Motor armado</b>'; setTimeout(function () { if (!impl) implToast.hidden = true; }, 1400);
+        }
+      })();
+    }
     exBtn.addEventListener('click', function () {
-      var from = expl, to = expl > 0.5 ? 0 : 1, t0 = performance.now();
+      if (expl > 0.5) return implode();   // armar = implosión por etapas
+      var from = expl, to = 1, t0 = performance.now();
       if (R1.reduceMotion) return setExpl(to);
       (function st(t) { var k = Math.min(1, (t - t0) / 900), e = 0.5 - 0.5 * Math.cos(Math.PI * k); setExpl(from + (to - from) * e); if (k < 1) requestAnimationFrame(st); })(t0);
     });
@@ -1312,6 +1356,8 @@
       setFlow: function (k, on) { setFlow(k, on); },
       flowsOff: function () { Object.keys(P.flows).forEach(function (k) { setFlow(k, false); }); },
       explode: function (v) { setExpl(v); },
+      implode: function () { implode(); },
+      get imploding() { return !!impl; },
       effects: function (on) { setFx(!!on); return FX.on; },
       torqueSequence: function (k) { if (SEQ[k]) { seqOpen(k); return true; } return false; },
       torqueNext: function () { if (seqState) seqMove(1); },

@@ -138,3 +138,5 @@ dialog.cmdk::backdrop{background:rgba(10,14,22,.45);backdrop-filter:blur(3px)}
 .rm-card details.rm-tq{margin:6px 0 2px;font-size:13px}
 .rm-card details.rm-tq summary{cursor:pointer;font-weight:600}
 .rm-card details.rm-tq ul{margin:4px 0 0;padding-left:18px}
+/* implosión: aviso de la etapa que se está armando */
+.impl-toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:5;background:var(--glass,var(--panel));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;box-shadow:var(--shadow-2,0 4px 16px rgba(0,0,0,.15));white-space:nowrap;pointer-events:none}
