@@ -128,3 +128,13 @@ dialog.cmdk::backdrop{background:rgba(10,14,22,.45);backdrop-filter:blur(3px)}
 .map3d:has(.rm-card:not([hidden])) .crank-ov{display:none}
 .rm-card > p:last-child{font-size:12px;opacity:.85}
 @media (min-width:601px) and (max-width:1099px){.rm-card{max-width:290px}}
+.rm-steps{display:flex;gap:6px;list-style:none;margin:2px 0 8px;padding:0;counter-reset:rs}
+.rm-steps li{flex:1;counter-increment:rs;font-size:12px;text-align:center;padding:4px 2px;border-radius:999px;border:1px solid var(--line);color:var(--muted,inherit)}
+.rm-steps li::before{content:counter(rs) ". "}
+.rm-steps li.on{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent;font-weight:600}
+.rm-steps li.done{border-color:#1f9d55;color:#1f9d55}
+.rm-steps li.done::before{content:"✓ "}
+.rm-msg{font-size:14px;margin:0 0 8px}
+.rm-card details.rm-tq{margin:6px 0 2px;font-size:13px}
+.rm-card details.rm-tq summary{cursor:pointer;font-weight:600}
+.rm-card details.rm-tq ul{margin:4px 0 0;padding-left:18px}

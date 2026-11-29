@@ -746,7 +746,7 @@
     function pickable() { return meshes.filter(function (m) { return m.visible && !(xray && m.userData.shell); }); }
     function firstHit(hits) { for (var i = 0; i < hits.length; i++) { var o = hits[i].object; if (!(o.userData.shell && shellMode === 'corte' && hits[i].point.z > CLIPZ)) return hits[i]; } return null; }
     var card = R1.h('div', { class: 'map-card', hidden: '' }); host.appendChild(card);
-    var hint = R1.h('div', { class: 'map-hint' }, 'Arrastra para girar · Ctrl + rueda o pellizco para acercar · toca una pieza · doble clic para quitarla y ponerla'); host.appendChild(hint);
+    var hint = R1.h('div', { class: 'map-hint' }, 'Arrastra para girar · Ctrl + rueda o pellizco para acercar · toca una pieza · doble clic para desarmarla'); host.appendChild(hint);
     // la cámara vuela suavemente hacia unas mallas (sin cambiar el ángulo de vista)
     function flyTo(ms, k) {
       if (!ms.length) return;
@@ -807,6 +807,7 @@
     });
     renderer.domElement.addEventListener('pointerleave', function () { tip.hidden = true; });
     renderer.domElement.addEventListener('pointerup', function (e) {
+      if (rm) return;   // mientras se quita una pieza, los clics no abren otra tarjeta
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
       var r = renderer.domElement.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -1016,60 +1017,84 @@
       var tgt = S.target; if (k === 'culata') { var tv = tiltPt(new THREE.Vector3().fromArray(S.target), 1); tgt = tv.toArray(); }
       seqPanel.hidden = false; R1.map3d.view(S.cam, tgt); seqDraw();
     }
-    // ---------- quitar y poner una pieza (doble clic): la pieza sale de su sitio y vuelve a entrar.
+    // ---------- quitar y poner una pieza (doble clic): la pieza se arrastra fuera de su sitio y se vuelve a colocar.
     // La dirección y la distancia de salida son ILUSTRATIVAS (salen del despiece por sistemas o del centro del motor);
     // el orden real de desmontaje y lo que hay que quitar antes están en el manual de servicio. Los pares sí vienen del manual.
     var rm = null;
     var rmPanel = R1.h('div', { class: 'map-card rm-card', role: 'region', 'aria-label': 'Quitar y poner la pieza' }); rmPanel.hidden = true; host.appendChild(rmPanel);
-    var rmArrow = null;
+    var rmArrow = null, rmGhosts = [];
+    var ghostMat = new THREE.MeshBasicMaterial({ color: 0xf08a24, transparent: true, opacity: 0.22, depthWrite: false, wireframe: false });
+    function ease(t) { return t * t * (3 - 2 * t); }
     function rmApply() {
-      var t = rm.t, e = t * t * (3 - 2 * t);   // suave al salir y al llegar
-      rm.items.forEach(function (it) { it.m.position.copy(it.base).addScaledVector(it.dir, rm.dist * e); });
+      var t = rm.t, e = ease(t);
+      // al empezar a salir (y al terminar de entrar) la pieza "se suelta" con un pequeño temblor
+      var sh = t > 0 && t < 0.14 ? Math.sin(t * 140) * 3 * (1 - t / 0.14) : 0;
+      rm.items.forEach(function (it) { it.m.position.copy(it.base).addScaledVector(it.dir, rm.dist * e + sh); });
+      rmGhosts.forEach(function (g) { g.visible = t > 0.03; });
+      if (rmArrow) rmArrow.visible = t < 0.97;
       need = true;
     }
+    function rmState() { return rm.t <= 0.001 ? 'dentro' : (rm.t >= 0.999 ? 'fuera' : 'medio'); }
     function rmAnim(to, done) {
-      if (!rm) return; var from = rm.t, t0 = performance.now(), ms = 1300 * Math.abs(to - from) + 1;
-      if (R1.reduceMotion) { rm.t = to; rmApply(); rmDraw(); return; }
+      if (!rm) return; var from = rm.t, t0 = performance.now(), ms = 1100 * Math.abs(to - from) + 1;
       var id = rm.anim = {};
+      if (R1.reduceMotion) { rm.t = to; rmApply(); rm.anim = null; rmArrived(); return; }
       (function step() {
         if (!rm || rm.anim !== id) return;
         var k = Math.min(1, (performance.now() - t0) / ms); rm.t = from + (to - from) * k; rmApply(); rmSync();
-        if (k < 1) requestAnimationFrame(step); else { rm.anim = null; rmDraw(); if (done) done(); }
+        if (k < 1) requestAnimationFrame(step); else { rm.anim = null; rmArrived(); if (done) done(); }
       })();
     }
-    function rmSync() { var sl = rmPanel.querySelector('input[type=range]'); if (sl) sl.value = rm.t; }
+    // al llegar a un extremo: si vuelve a su sitio, destello de "encajada"
+    function rmArrived() {
+      var st = rmState();
+      if (st === 'dentro' && rm.wasOut) {
+        rm.placed = true;
+        var saved = rm.items.map(function (it) { var mt = it.m.material; return [mt, mt.emissive ? mt.emissive.clone() : null]; });
+        saved.forEach(function (x) { if (x[1]) x[0].emissive.setRGB(0.1, 0.55, 0.25); });
+        need = true;
+        setTimeout(function () { saved.forEach(function (x) { if (x[1]) x[0].emissive.copy(x[1]); }); need = true; }, 650);
+      }
+      if (st === 'fuera') { rm.wasOut = true; rm.placed = false; }
+      rmDraw();
+    }
+    function rmSync() {
+      var sl = rmPanel.querySelector('input[type=range]'); if (sl) sl.value = rm.t;
+      var st = rmState(), cur = st === 'dentro' ? (rm.wasOut ? 2 : 0) : (st === 'fuera' ? 1 : (rm.wasOut ? 2 : 0));
+      rmPanel.querySelectorAll('.rm-steps li').forEach(function (li, i) { li.classList.toggle('on', i === cur); li.classList.toggle('done', i < cur || (rm.placed && i === 2)); });
+    }
     function rmDraw() {
-      var p = R1.part(rm.part), name = p ? p.nombre : rm.part, out = rm.t > 0.5;
+      var p = R1.part(rm.part), name = p ? p.nombre : rm.part, st = rmState();
       var tq = (p && p.torques || []).slice(0, 3);
       var gu = (window.R1_GUIAS || []).filter(function (g) { return g.piezas.indexOf(rm.part) >= 0; })[0];
-      rmPanel.innerHTML = '<h3>Quitar y poner: ' + R1.esc(name) + '</h3>' +
-        '<p class="small" style="margin:2px 0 8px">' + R1.esc(R1.SYS[rm.sys] || '') + ' · las demás piezas se ven transparentes</p>' +
-        '<div class="bar" style="margin:0 0 6px"><button class="btn primary sm" type="button" data-r="go">' + (out ? '◀ Poner' : 'Quitar ▶') + '</button>' +
-        '<button class="btn sm" type="button" data-r="loop" aria-pressed="' + (rm.loop ? 'true' : 'false') + '">Repetir</button>' +
+      var msg = st === 'fuera' ? '<b>La pieza está fuera.</b> Gira la vista para verla por todos lados. Para colocarla, arrástrala de vuelta a su silueta o pulsa «Poner».'
+        : (rm.placed ? '<b>✓ Colocada en su sitio.</b> Puedes volver a quitarla o cerrar.'
+        : '<b>Arrastra la pieza</b> con el ratón (o el dedo) siguiendo la flecha naranja, o pulsa «Quitar».');
+      rmPanel.innerHTML = '<h3>' + R1.esc(name) + '</h3>' +
+        '<ol class="rm-steps"><li>Quitar</li><li>Fuera</li><li>Poner</li></ol>' +
+        '<p class="rm-msg">' + msg + '</p>' +
+        '<div class="bar" style="margin:0 0 6px"><button class="btn primary sm" type="button" data-r="go">' + (st === 'fuera' ? '◀ Poner' : 'Quitar ▶') + '</button>' +
         '<button class="btn sm" type="button" data-r="x">Cerrar</button></div>' +
         '<input type="range" min="0" max="1" step="0.01" value="' + rm.t + '" aria-label="Cuánto ha salido la pieza" style="width:100%">' +
-        (tq.length ? '<p class="small" style="margin:6px 0 2px"><b>Al poner, apretar (manual de torques):</b></p><ul class="small rm-tq">' + tq.map(function (q) {
-          return '<li>' + R1.esc(q.tornillo) + ': <b>' + R1.esc(q.valor) + '</b>' + (q.pag ? ' (pág. ' + R1.esc(q.pag) + ')' : '') + '</li>'; }).join('') + '</ul>' : '') +
+        (tq.length ? '<details class="rm-tq"' + (st === 'fuera' ? ' open' : '') + '><summary>Al poner, apretar (manual de torques)</summary><ul class="small">' + tq.map(function (q) {
+          return '<li>' + R1.esc(q.tornillo) + ': <b>' + R1.esc(q.valor) + '</b>' + (q.pag ? ' (pág. ' + R1.esc(q.pag) + ')' : '') + '</li>'; }).join('') + '</ul></details>' : '') +
         (gu ? '<p class="small" style="margin:4px 0"><button class="btn sm" type="button" data-r="guia">Guía paso a paso: ' + R1.esc(gu.titulo) + '</button></p>' : '') +
-        '<p class="small" style="margin:6px 0 0">Movimiento ilustrativo: la dirección de salida no es la del manual. Qué hay que quitar antes y en qué orden: manual de servicio.</p>';
-      rmPanel.querySelector('[data-r="go"]').onclick = function () { rm.loop = false; rmAnim(rm.t > 0.5 ? 0 : 1); };
-      rmPanel.querySelector('[data-r="loop"]').onclick = function () { rm.loop = !rm.loop; rmDraw(); if (rm.loop) rmLoop(); };
+        '<p class="small rm-note">Movimiento ilustrativo: la dirección de salida no es la del manual. Qué hay que quitar antes y en qué orden: manual de servicio.</p>';
+      rmPanel.querySelector('[data-r="go"]').onclick = function () { rmAnim(rmState() === 'fuera' ? 0 : 1); };
       rmPanel.querySelector('[data-r="x"]').onclick = rmClose;
-      rmPanel.querySelector('input[type=range]').oninput = function () { rm.loop = false; rm.anim = null; rm.t = +this.value; rmApply(); };
+      rmPanel.querySelector('input[type=range]').oninput = function () { rm.anim = null; rm.t = +this.value; rmApply(); rmSync(); };
+      rmPanel.querySelector('input[type=range]').onchange = function () { if (rm.t >= 0.999 || rm.t <= 0.001) rmArrived(); };
       var gb = rmPanel.querySelector('[data-r="guia"]');
       if (gb) gb.onclick = function () { rmClose(); R1.showSection('mant'); setTimeout(function () { var d = R1.$('details.guide[data-guide="' + gu.id + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }, 120); };
-    }
-    function rmLoop() {
-      if (!rm || !rm.loop) return;
-      if (R1.reduceMotion) { rm.loop = false; rmAnim(1); return; }
-      var me = rm;
-      rmAnim(rm.t > 0.5 ? 0 : 1, function () { setTimeout(function () { if (rm === me && rm.loop && !rm.anim) rmLoop(); }, 800); });
+      rmSync();
     }
     function rmClose() {
       if (!rm) return;
-      rm.t = 0; rmApply(); rm.loop = false; rm.anim = null;
+      rm.anim = null; rm.t = 0; rmApply();
       if (rmArrow) { scene.remove(rmArrow); rmArrow = null; }
+      rmGhosts.forEach(function (g) { g.parent.remove(g); }); rmGhosts = [];
       if (rm.wasPlaying) R1.clock.playing = true;
+      controls.enabled = true; renderer.domElement.style.cursor = '';
       rm = null; rmPanel.hidden = true; hiParts = null; paint();
     }
     function rmOpen(part) {
@@ -1091,13 +1116,19 @@
         var ld = dir.clone().applyMatrix3(inv); var sc = ld.length() || 1; ld.divideScalar(sc * sc);   // el padre puede estar escalado
         return { m: m, base: m.position.clone(), dir: ld };
       });
-      rm = { part: part, sys: sys, items: items, dist: dist, t: 0, loop: true, wasPlaying: wasPlaying };
+      rm = { part: part, sys: sys, items: items, dist: dist, t: 0, c: c, wdir: dir, wasPlaying: wasPlaying, wasOut: false, placed: false };
       // resaltar la pieza y volver transparente lo demás
       card.hidden = true; hiSys = null; hiParts = {}; hiParts[part] = 1; paint();
       meshes.forEach(function (m) {
         var mt = m.material;
         if (m.userData.part === part) { mt.transparent = false; mt.opacity = 1; mt.depthWrite = true; mt.clippingPlanes = null; mt.needsUpdate = true; return; }
-        if (!m.visible) return; mt.transparent = true; mt.opacity = Math.min(mt.opacity, m.userData.shell ? 0.08 : 0.16); mt.depthWrite = false; m.castShadow = false; mt.needsUpdate = true;
+        if (!m.visible) return;
+        mt.transparent = true; mt.opacity = Math.min(mt.opacity, m.userData.shell ? 0.08 : 0.16); mt.depthWrite = false; m.castShadow = false; mt.needsUpdate = true;
+      });
+      // silueta en el sitio de la pieza: muestra dónde vuelve a encajar
+      ms.forEach(function (m) {
+        var g = new THREE.Mesh(m.geometry, ghostMat); g.position.copy(m.position); g.quaternion.copy(m.quaternion); g.scale.copy(m.scale);
+        g.renderOrder = 7; g.visible = false; g.raycast = function () {}; m.parent.add(g); rmGhosts.push(g);
       });
       // flecha que marca el camino de salida
       rmArrow = new THREE.ArrowHelper(dir, c, dist, 0xf08a24, Math.min(40, dist * 0.18), Math.min(24, dist * 0.1));
@@ -1108,9 +1139,48 @@
       var cd = camera.position.clone().sub(controls.target).normalize();
       var dd = Math.min(controls.maxDistance, Math.max(controls.minDistance, (rr * 1.5 + 150) * Math.max(1, 1.2 / camera.aspect)));
       R1.map3d.view(cc.clone().add(cd.multiplyScalar(dd)).toArray(), cc.toArray());
-      rmPanel.hidden = false; rmDraw(); rmLoop();
+      rmPanel.hidden = false; rmDraw();
+      // doble clic = desarmar: la pieza sale una sola vez y se queda fuera
+      setTimeout(function () { if (rm && rm.part === part && rm.t === 0 && !rm.anim) rmAnim(1); }, 450);
       return true;
     }
+    // arrastrar la pieza con el puntero a lo largo de su camino (se proyecta el camino en la pantalla)
+    var rmDrag = null;
+    function rmHit(e) {
+      var r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      var hits = ray.intersectObjects(rm.items.map(function (it) { return it.m; }), false);
+      return hits.length > 0;
+    }
+    function toScreen(p) { var r = renderer.domElement.getBoundingClientRect(), v = p.clone().project(camera); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }
+    host.addEventListener('pointerdown', function (e) {
+      if (!rm || e.target !== renderer.domElement || !rmHit(e)) return;
+      var a = toScreen(rm.c), bb = toScreen(rm.c.clone().addScaledVector(rm.wdir, rm.dist));
+      var dx = bb[0] - a[0], dy = bb[1] - a[1], L2 = dx * dx + dy * dy;
+      if (L2 < 400) return;   // el camino apunta hacia la cámara: se usa el botón o la barra
+      rmDrag = { a: a, dx: dx, dy: dy, L2: L2, t0: rm.t, x0: e.clientX, y0: e.clientY };
+      rm.anim = null; controls.enabled = false; renderer.domElement.style.cursor = 'grabbing';
+      try { renderer.domElement.setPointerCapture(e.pointerId); } catch (er) {}
+      e.stopPropagation(); e.preventDefault();
+    }, true);
+    renderer.domElement.addEventListener('pointermove', function (e) {
+      if (!rm) return;
+      if (rmDrag) {
+        var mx = e.clientX - rmDrag.x0, my = e.clientY - rmDrag.y0;
+        rm.t = Math.max(0, Math.min(1, rmDrag.t0 + (mx * rmDrag.dx + my * rmDrag.dy) / rmDrag.L2));
+        rmApply(); rmSync(); return;
+      }
+      if (e.pointerType === 'mouse' && !e.buttons) renderer.domElement.style.cursor = rmHit(e) ? 'grab' : '';
+    });
+    function rmDragEnd() {
+      if (!rmDrag) return; rmDrag = null; controls.enabled = true; renderer.domElement.style.cursor = '';
+      if (!rm) return;
+      // al soltar, la pieza termina el movimiento hacia el lado más cercano (encaja o sale del todo)
+      rmAnim(rm.t > 0.5 ? 1 : 0);
+    }
+    renderer.domElement.addEventListener('pointerup', rmDragEnd);
+    renderer.domElement.addEventListener('pointercancel', rmDragEnd);
     host.addEventListener('keydown', function (e) { if (e.key === 'Escape' && rm) { rmClose(); e.stopPropagation(); } });
     var exWrap = R1.h('span', { class: 'chip ex-ctl' }, '<button type="button" class="ex-btn" aria-pressed="false">Despiezar</button><input type="range" min="0" max="1" step="0.01" value="0" aria-label="Separación del despiece">');
     var exBtn = exWrap.querySelector('button'), exRg = exWrap.querySelector('input');
