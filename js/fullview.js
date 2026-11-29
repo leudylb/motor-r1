@@ -33,7 +33,8 @@
       if (!on) return; on = false; clearTimeout(timer);
       host.classList.remove('fv-on', 'fv-idle'); document.documentElement.classList.remove('fv-lock');
       if (nativeFs()) { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) { try { var pr = ex.call(document); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} } }
-      if (fitted && R1.map3d && R1.map3d.view) setTimeout(function () { R1.map3d.view([640, 420, 780], [0, 40, 0]); }, 120);
+      if (R1.nxFit) setTimeout(function () { R1.nxFit(true); }, 150);
+      else if (fitted && R1.map3d && R1.map3d.view) setTimeout(function () { R1.map3d.view([640, 420, 780], [0, 40, 0]); }, 120);
       fitted = false; open.focus({ preventScroll: true });
     }
     open.addEventListener('click', function (e) { e.stopPropagation(); enter(); });
@@ -46,7 +47,7 @@
       if (e.key === 'Escape' && on) { exit(); return; }
       var t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
       if ((e.key === 'f' || e.key === 'F') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        var sec = document.getElementById('sec-mapa'); if (!on && sec && sec.hidden) return;
+        if (!on && !host.offsetWidth) return;   // el motor 3D no está a la vista
         e.preventDefault(); on ? exit() : enter();
       }
     });

@@ -160,6 +160,8 @@
   function place() {
     var sec = curSec(), mapWide = sec === 'mapa' && WIDE.matches;
     document.body.setAttribute('data-sec', sec);
+    // interfaz de pantalla dividida (nx.js): la ficha va en su cajón y los controles del cigüeñal en el escenario
+    if (document.body.classList.contains('nx')) { var p0 = mtTabs.querySelector('[data-mt="pieza"]'); if (p0) p0.hidden = true; if (curTab === 'pieza') selectTab('sistemas'); sideKids.forEach(function (n) { if (n.parentNode !== side) side.appendChild(n); }); return; }
     var pt = mtTabs.querySelector('[data-mt="pieza"]');
     if (mapWide) {
       sideKids.forEach(function (n) { if (n.parentNode !== panels.pieza) panels.pieza.appendChild(n); });
@@ -178,7 +180,7 @@
   R1.openFicha = function (id) {
     // desde la portada (la ficha está oculta allí) se pasa al mapa 3D, y si la pieza está dibujada, la cámara va hacia ella
     if (curSec() === 'inicio') { R1.showSection('mapa'); if (R1.map3d && R1.map3d.has(id)) setTimeout(function () { R1.map3d.focus(id); }, 60); }
-    var r = origOpen.apply(this, arguments); if (curSec() === 'mapa' && WIDE.matches) selectTab('pieza'); return r;
+    var r = origOpen.apply(this, arguments); if (curSec() === 'mapa' && WIDE.matches && !document.body.classList.contains('nx')) selectTab('pieza'); return r;
   };
   if (WIDE.addEventListener) WIDE.addEventListener('change', place); else if (WIDE.addListener) WIDE.addListener(place);
 

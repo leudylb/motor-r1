@@ -108,7 +108,7 @@
     R1.$$('[data-part]').forEach(function (n) { n.classList.toggle('sel', n.getAttribute('data-part') === id); });
     R1.$$('.chip[data-chip]').forEach(function (c) { c.setAttribute('aria-pressed', c.getAttribute('data-chip') === id ? 'true' : 'false'); });
     var side = R1.$('#side');
-    if (side && window.matchMedia('(max-width:920px)').matches) side.classList.add('open');
+    if (side && (window.matchMedia('(max-width:920px)').matches || document.body.classList.contains('nx'))) side.classList.add('open');
     if (R1.onSelect) R1.onSelect(id);
   };
 })();

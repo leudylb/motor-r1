@@ -1,0 +1,285 @@
+/* ===================== Interfaz «lámina suiza» (pantalla dividida) =====================
+   Blanco y negro, líneas finas, tipografía grotesca del sistema (sin fuentes externas: funciona sin internet).
+   Los colores por sistema del motor y de los cortes no cambian: son información. */
+body.nx{
+  --paper:#dcdcd9; --bg:#f4f4f2; --panel:#f8f8f6; --ink:#0e0e0e; --muted:#5d5d5b; --line:#cfcfcb; --rule:#0e0e0e;
+  --accent:#0e0e0e; --accent-soft:#e6e6e3; --on-accent:#ffffff; --glass:rgba(248,248,246,.9);
+  --line-soft:#d9d9d5; --shadow:none; --shadow-1:none; --shadow-2:0 10px 30px rgba(0,0,0,.12);
+  --r-xl:6px; --r-lg:4px; --r-md:4px; --r-sm:3px;
+  --display:"Helvetica Neue",Helvetica,Arial,"Segoe UI",system-ui,sans-serif;
+  --body:"Helvetica Neue",Helvetica,Arial,"Segoe UI",system-ui,sans-serif;
+  --rib:136px; --pad:22px;
+  background:var(--panel); letter-spacing:-.005em;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) body.nx{
+    --paper:#151515; --bg:#0b0b0b; --panel:#0d0d0d; --ink:#ececea; --muted:#9c9c99; --line:#2c2c2a; --rule:#ececea;
+    --accent:#ececea; --accent-soft:#1f1f1e; --on-accent:#0b0b0b; --glass:rgba(13,13,13,.9); --line-soft:#262624;
+  }
+}
+:root[data-theme="dark"] body.nx{
+  --paper:#151515; --bg:#0b0b0b; --panel:#0d0d0d; --ink:#ececea; --muted:#9c9c99; --line:#2c2c2a; --rule:#ececea;
+  --accent:#ececea; --accent-soft:#1f1f1e; --on-accent:#0b0b0b; --glass:rgba(13,13,13,.9); --line-soft:#262624;
+}
+
+/* ---------- estructura: escritorio */
+body.nx .wrap{display:none}
+.nx-root{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+body.nx{overflow:hidden}
+.nx-stage{position:relative;background:var(--paper);border-right:1px solid var(--rule);overflow:hidden;min-width:0}
+.nx-top{position:absolute;z-index:5;top:0;left:0;right:0;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;padding:16px var(--pad);font-size:13px;pointer-events:none}
+.nx-top span:nth-child(2){justify-self:center}.nx-top span:nth-child(3){justify-self:end}
+.nx-mark{font-weight:800;font-size:17px;letter-spacing:-.04em}
+.nx-slot{position:absolute;inset:0 0 var(--rib) 0;display:none}
+.nx-stage[data-show="3d"] .nx-slot[data-slot="3d"],.nx-stage[data-show="view"] .nx-slot[data-slot="view"],.nx-stage[data-show="tour"] .nx-slot[data-slot="tour"]{display:block}
+.nx-slot[data-slot="3d"] #map3d{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;min-height:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.nx-slot[data-slot="view"]{inset:52px 14px var(--rib) 14px;overflow:auto}
+.nx-slot[data-slot="tour"]{inset:52px 14px var(--rib) 14px;overflow:auto}
+.nx-slot[data-slot="tour"] #map3d{height:calc(100% - 4px);aspect-ratio:auto;border-radius:0;border:0;background:transparent}
+.nx-slot svg.draw{background:transparent;border:0;box-shadow:none}
+/* controles del cigüeñal: barra fina sobre el escenario, encima de la cinta */
+#crankBar.nx-crank{position:absolute;z-index:6;left:var(--pad);right:var(--pad);bottom:calc(var(--rib) + 10px);margin:0;display:flex;flex-wrap:nowrap;align-items:center;gap:10px;white-space:nowrap;overflow:hidden;
+  background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;box-shadow:none;padding:8px 0 0!important;font-size:13px}
+#crankBar.nx-crank[hidden]{display:none}
+#crankBar.nx-crank #angHelp{display:none}
+#crankBar.nx-crank .btn{min-height:30px;padding:3px 12px;font-size:13px}
+#crankBar.nx-crank input[type=range]{width:min(130px,14vw)}
+.nx-stage .map-hint{bottom:auto;top:44px;left:var(--pad);right:auto;background:transparent;border:0;box-shadow:none;padding:0;font-size:12px;color:var(--muted)}
+.nx-stage .fv-open{top:44px;left:auto;right:var(--pad)}
+
+/* ---------- panel derecho: tres filas con líneas finas */
+.nx-panel{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;height:100vh;height:100dvh;padding-bottom:var(--rib);background:var(--panel)}
+.nx-head{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px var(--pad);border-bottom:1px solid var(--rule);font-size:13px;line-height:1.35}
+.nx-intro b{font-weight:700}
+.nx-menu{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 14px;align-content:flex-start}
+.nx-menu button{all:unset;cursor:pointer;font-size:13px;padding:2px 0;border-bottom:1px solid transparent}
+.nx-menu button:hover{border-bottom-color:var(--ink)}
+.nx-menu button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+body.nx #main{overflow:auto;padding:18px var(--pad) 24px;border-bottom:1px solid var(--rule);min-height:0;scrollbar-width:thin}
+body.nx #main:focus{outline:0}
+.nx-title{padding:12px var(--pad) 14px;overflow:hidden}
+.nx-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:13px}
+.nx-row span:last-child{justify-self:end;color:var(--muted)}
+.nx-ctr{border:1px solid var(--rule);border-radius:999px;padding:1px 12px;font-variant-numeric:tabular-nums}
+.nx-big{font-family:var(--display);font-weight:500;font-size:clamp(40px,5.6vw,96px);line-height:.98;letter-spacing:-.05em;text-align:center;margin:8px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-big.in{animation:nxBlur .55s var(--ease-out,ease-out)}
+.nx-title.preview .nx-big{color:var(--muted)}
+@keyframes nxBlur{0%{filter:blur(14px);opacity:.2;transform:translateY(6px)}100%{filter:none;opacity:1;transform:none}}
+
+/* ---------- cinta curva de secciones */
+.nx-ribbon{position:absolute;z-index:8;left:0;right:0;bottom:0;height:var(--rib);display:flex;align-items:center;border-top:1px solid var(--rule);background:linear-gradient(var(--panel),var(--panel)) top/100% 1px no-repeat;user-select:none}
+.nx-rb-view{position:relative;flex:1;height:100%;perspective:900px;perspective-origin:50% 40%;overflow:hidden}
+.nx-rb-track{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+.nx-tile{position:absolute;left:-74px;top:-50px;width:148px;height:100px;display:grid;grid-template-rows:auto 1fr auto;padding:8px 10px;border:1px solid var(--rule);border-radius:0;background:var(--panel);color:var(--ink);cursor:pointer;backface-visibility:hidden;text-align:left;font:inherit;transition:background .2s,color .2s}
+.nx-tile.inv{background:var(--ink);color:var(--panel)}
+.nx-tile .nx-tn{font-size:11px;font-variant-numeric:tabular-nums}
+.nx-tile .nx-ti{display:grid;place-items:center}
+.nx-tile .nx-ti svg{width:30px;height:30px}
+.nx-tile .nx-tt{font-size:13px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-tile.on{outline:3px solid var(--ink);outline-offset:3px}
+.nx-tile:hover{background:var(--accent-soft);color:var(--ink)}
+.nx-tile:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.nx-rb-arr{all:unset;cursor:pointer;width:44px;height:100%;display:grid;place-items:center;font-size:28px;line-height:1;color:var(--ink);background:var(--panel);z-index:2}
+.nx-rb-arr:hover{background:var(--accent-soft)}
+.nx-rb-arr:focus-visible{outline:2px solid var(--ink);outline-offset:-4px}
+
+/* ---------- ficha de la pieza: cajón dentro del panel derecho */
+@media (min-width:921px){
+  body.nx .side{position:absolute;z-index:7;top:0;right:0;bottom:var(--rib);width:100%;max-height:none;margin:0;padding:16px var(--pad) 24px;overflow:auto;background:var(--panel);border-left:1px solid var(--rule);
+    transform:translateX(102%);transition:transform .35s var(--ease-out,ease-out);display:flex}
+  body.nx .side.open{transform:none}
+  body.nx .side .closeficha{display:inline-flex;align-self:flex-start}
+  body[data-sec] .nx-root .side{display:flex}
+}
+@media (prefers-reduced-motion:reduce){body.nx .side{transition:none}}
+
+/* ---------- componentes en clave suiza (planos, líneas finas, sin sombras) */
+body.nx .card{background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;box-shadow:none;padding:12px 0}
+body.nx .btn{border-radius:999px;border:1px solid var(--ink);background:transparent;color:var(--ink);box-shadow:none}
+body.nx .btn:hover{background:var(--ink);color:var(--panel);transform:none}
+body.nx .btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+body.nx .btn.primary:hover{background:transparent;color:var(--ink)}
+body.nx .chip{border-radius:999px;border:1px solid var(--line);background:transparent;box-shadow:none}
+body.nx .chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+body.nx h1,body.nx h2,body.nx h3{letter-spacing:-.03em}
+body.nx .map-legend{background:transparent;border:0;box-shadow:none;padding:0}
+body.nx .mt-tabs{background:transparent;border-bottom:1px solid var(--rule);border-radius:0;padding:0;gap:0}
+body.nx .mt-tab{border-radius:0;font-size:13px}
+body.nx .mt-tab[aria-selected="true"]{background:transparent;box-shadow:inset 0 -2px 0 var(--ink)}
+body.nx .mt-tab[data-mt="pieza"]{display:none}
+body.nx .map-card,body.nx .cine,body.nx .rm-card,body.nx .seq-card{border-radius:4px;border:1px solid var(--rule);box-shadow:var(--shadow-2);background:var(--glass)}
+body.nx .subnav{gap:6px}
+body.nx footer{border-top:1px solid var(--rule);margin:24px 0 0;padding:12px 0 0;font-size:12px;color:var(--muted)}
+
+/* ---------- portada en la columna derecha */
+body.nx #sec-inicio .hero{display:block;background:transparent;border:0;box-shadow:none;padding:0;margin:0 0 16px}
+body.nx #sec-inicio .hero .eyebrow{font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted);margin:0 0 4px}
+body.nx #sec-inicio .hero h1{font-size:clamp(22px,2.2vw,30px);line-height:1.08;margin:0 0 8px;font-weight:700}
+body.nx #sec-inicio .hero h1 .accent{color:inherit;background:none;-webkit-text-fill-color:currentColor}
+body.nx #sec-inicio .hero .lede{font-size:14px;max-width:52ch}
+body.nx #sec-inicio .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:14px 0 0;border-top:1px solid var(--rule)}
+body.nx #sec-inicio .stats div{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:10px 0}
+body.nx #sec-inicio .stats dt{font-size:12px;color:var(--muted);text-transform:none;letter-spacing:0}
+body.nx #sec-inicio .stats dd{font-family:var(--display);font-size:24px;letter-spacing:-.04em;margin:0}
+body.nx #sec-inicio .stats .stat-sub{font-size:12px;font-family:var(--body);letter-spacing:0;color:var(--muted)}
+.nx-lists{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:4px 0 18px;border-top:1px solid var(--rule);padding-top:10px}
+.nx-lists h2{font-size:12px;font-weight:400;color:var(--muted);margin:0 0 4px;letter-spacing:0}
+.nx-lists ul{list-style:none;margin:0;padding:0}
+.nx-lists button{all:unset;cursor:pointer;font-size:15px;line-height:1.5}
+.nx-lists button:hover{text-decoration:underline;text-underline-offset:3px}
+.nx-lists button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+body.nx .searchbar input{border-radius:0;border:0;border-bottom:1px solid var(--ink);background:transparent;box-shadow:none;padding-left:0}
+body.nx .routes{grid-template-columns:1fr}
+body.nx .route{border-radius:0;border:0;border-top:1px solid var(--line);background:transparent;box-shadow:none}
+body.nx .home-quick .btn{font-size:14px}
+body.nx .legend .tag{border-radius:999px}
+
+/* ---------- teléfono y tableta estrecha: una columna; la cinta queda fija abajo */
+@media (max-width:920px){
+  body.nx{overflow:auto;--rib:84px;--pad:16px}
+  .nx-root{display:block;height:auto;overflow:visible;padding-bottom:var(--rib)}
+  .nx-stage{height:56vh;height:56svh;min-height:300px;border-right:0;border-bottom:1px solid var(--rule)}
+  .nx-slot{bottom:0}
+  .nx-slot[data-slot="view"],.nx-slot[data-slot="tour"]{bottom:8px}
+  .nx-stage[data-show="view"],.nx-stage[data-show="tour"]{height:auto;min-height:56vh}
+  .nx-stage[data-show="view"] .nx-slot[data-slot="view"],.nx-stage[data-show="tour"] .nx-slot[data-slot="tour"]{position:relative;inset:auto;padding:48px 8px 8px}
+  #crankBar.nx-crank{bottom:8px;left:var(--pad);right:var(--pad);overflow-x:auto}
+  .nx-top{padding:12px var(--pad)}
+  .nx-top span:nth-child(3){display:none}
+  .nx-panel{display:flex;flex-direction:column;height:auto;padding-bottom:0}
+  .nx-head{grid-template-columns:1fr;order:0}
+  .nx-menu{justify-content:flex-start}
+  .nx-title{order:1;border-bottom:1px solid var(--rule)}
+  body.nx #main{order:2;overflow:visible;border-bottom:0}
+  .nx-big{font-size:clamp(36px,11vw,64px)}
+  .nx-ribbon{position:fixed;height:var(--rib);background:var(--panel)}
+  .nx-rb-view{perspective:none;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .nx-rb-view::-webkit-scrollbar{display:none}
+  .nx-rb-track{position:static;display:flex;gap:8px;width:max-content;height:100%;align-items:center;padding:0 8px;transform:none!important}
+  .nx-tile{position:relative;left:auto;top:auto;width:104px;height:64px;padding:6px 8px;scroll-snap-align:center;visibility:visible!important;opacity:1!important}
+  .nx-tile .nx-ti svg{width:20px;height:20px}
+  .nx-tile .nx-tt{font-size:12px}
+  .nx-rb-arr{display:none}
+}
+@media (prefers-reduced-motion:reduce){.nx-big.in{animation:none}}
+
+/* ---------- ajustes: corte en el escenario y lista de cortes */
+.nx-slot[data-slot="view"],.nx-slot[data-slot="tour"]{padding-bottom:58px}
+body.nx .subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;border-top:1px solid var(--rule)}
+body.nx .subnav button{all:unset;cursor:pointer;display:block;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.3}
+body.nx .subnav button:hover{text-decoration:underline;text-underline-offset:3px}
+body.nx .subnav button[aria-selected="true"]{font-weight:700}
+body.nx .subnav button[aria-selected="true"]::after{content:" ←"}
+body.nx .subnav button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (max-width:920px){body.nx .subnav{grid-template-columns:1fr}}
+@media (max-width:920px){
+  .nx-stage .map-hint{display:none}
+  #crankBar.nx-crank{gap:6px;overflow:hidden}
+  #crankBar.nx-crank .btn{min-height:30px;padding:2px 9px;flex:none}
+  #crankBar.nx-crank label.ctl{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
+  #crankBar.nx-crank input[type=range]{width:auto;flex:1;min-width:60px}
+  .nx-row{grid-template-columns:auto auto;justify-content:space-between;row-gap:4px}
+  .nx-row span:last-child{grid-column:1 / -1;justify-self:start}
+  .nx-stage .fv-open{top:10px}
+}
+.nx-ctr{justify-self:center}@media (max-width:920px){.nx-ctr{justify-self:end}}
+body.nx .cine-chip{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+
+/* ---------- arreglos de la primera revisión */
+.nx-stage{container-type:inline-size}
+.nx-top{background:var(--paper);border-bottom:1px solid var(--rule);height:49px;align-items:center;padding-top:0;padding-bottom:0}
+.nx-slot{top:49px}
+.nx-slot[data-slot="view"],.nx-slot[data-slot="tour"]{top:62px}
+.nx-stage .map-hint{display:none}
+.nx-stage .fv-open{top:60px}
+#crankBar.nx-crank .btn{white-space:nowrap;padding:3px 10px;min-width:0}
+#crankBar.nx-crank label.ctl{display:flex;align-items:center;gap:6px;min-width:0}
+@container (max-width:760px){
+  #crankBar.nx-crank label.ctl{flex:1}
+  #crankBar.nx-crank input[type=range]{width:auto;flex:1;min-width:60px}
+}
+body.nx .cine-chip{width:100%;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--ink);border-radius:999px;box-shadow:none;font-weight:600}
+body.nx .cine-chip:hover,body.nx .cine-chip[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.nx-row span:last-child{text-align:right;font-size:12px}
+body.nx #sec-inicio .hero::before,body.nx #sec-inicio .hero::after{display:none}
+/* barra del cigüeñal estrecha: dos filas (botones arriba; Velocidad y Ciclo abajo), sin esconder nada */
+@container (max-width:760px){
+  #crankBar.nx-crank{flex-wrap:wrap;row-gap:6px}
+  #crankBar.nx-crank label.ctl{flex:1 1 calc(50% - 10px);min-width:150px}
+}
+@media (max-width:920px){
+  #crankBar.nx-crank{flex-wrap:wrap;row-gap:6px}
+  #crankBar.nx-crank label.ctl{flex:1 1 calc(50% - 10px);min-width:140px}
+}
+@container (max-width:760px){.nx-slot[data-slot="view"],.nx-slot[data-slot="tour"]{padding-bottom:96px}}
+@media (max-width:600px){#crankBar.nx-crank label.ctl{flex:1 1 100%}}
+
+/* pantalla completa: el visor sale del escenario (el escenario deja de encerrar a sus hijos mientras tanto) */
+.nx-stage:has(#map3d.fv-on){container-type:normal;overflow:visible;z-index:10000}
+body.nx #map3d.fv-on{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;z-index:10000;background:var(--stage-bg)}
+
+/* ---------- fondo del visor 3D y franja del cigüeñal */
+.nx-stage{--crank-h:0px;--stage-bg:radial-gradient(ellipse at 50% 40%,#454b53 0%,#2a2f35 55%,#181b1f 100%)}
+.nx-stage[data-bg="light"]{--stage-bg:radial-gradient(ellipse at 50% 38%,#ffffff 0%,#eef0f3 58%,#d6dbe1 100%)}
+.nx-slot[data-slot="3d"]{background:var(--stage-bg);bottom:calc(var(--rib) + var(--crank-h))}
+#crankBar.nx-crank{left:0;right:0;bottom:var(--rib);padding:8px var(--pad)!important;background:var(--panel);border-top:1px solid var(--rule)}
+.nx-slot[data-slot="view"],.nx-slot[data-slot="tour"]{bottom:calc(var(--rib) + var(--crank-h));padding-bottom:8px}
+@container (max-width:760px){.nx-slot[data-slot="view"],.nx-slot[data-slot="tour"]{padding-bottom:8px}}
+@media (max-width:920px){
+  #crankBar.nx-crank{bottom:0}
+  .nx-slot[data-slot="3d"]{bottom:var(--crank-h)}
+  .nx-stage[data-show="3d"]{height:calc(56svh + var(--crank-h))}
+}
+@media (max-width:920px){.nx-stage[data-show="view"] .nx-slot[data-slot="view"],.nx-stage[data-show="tour"] .nx-slot[data-slot="tour"]{padding-bottom:calc(var(--crank-h) + 8px)}}
+/* columna derecha más estrecha: el motor gana espacio */
+@media (min-width:921px){
+  .nx-root{grid-template-columns:minmax(0,1fr) clamp(340px,34vw,520px)}
+  .nx-panel{container-type:inline-size}
+  .nx-big{font-size:clamp(34px,14cqw,84px)}
+  .nx-lists{grid-template-columns:1fr 1fr}
+}
+@container (max-width:460px){
+  .nx-head{grid-template-columns:1fr;gap:8px}
+  .nx-menu{justify-content:flex-start}
+  body.nx #sec-inicio .stats{grid-template-columns:1fr 1fr}
+  body.nx .subnav{grid-template-columns:1fr}
+}
+
+/* ---------- panel que se oculta solo + riel con las secciones agrupadas (escritorio) */
+.nx-rail{display:none}
+@media (min-width:921px){
+  .nx-root.nx-auto{grid-template-columns:minmax(0,1fr) 58px}
+  .nx-root.nx-auto .nx-rail{display:flex;grid-column:2;grid-row:1;flex-direction:column;align-items:center;gap:6px;padding:8px 0 calc(var(--rib) + 8px);border-left:1px solid var(--rule);background:var(--panel);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;z-index:9;position:relative}
+  .nx-rail-open{all:unset;cursor:pointer;width:40px;height:34px;display:grid;place-items:center;font-size:24px;line-height:1;border-bottom:1px solid var(--rule);margin-bottom:4px}
+  .nx-rail-open:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .nx-rg{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;border-bottom:1px solid var(--line);width:100%}
+  .nx-rg-h{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);writing-mode:vertical-rl;transform:rotate(180deg);margin:2px 0 4px}
+  .nx-rb{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:999px;color:var(--ink);transition:background .2s,color .2s,transform .2s}
+  .nx-rb svg{width:20px;height:20px}
+  .nx-rb:hover{background:var(--accent-soft);transform:scale(1.06)}
+  .nx-rb.on{background:var(--ink);color:var(--panel)}
+  .nx-rb:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .nx-root.nx-auto .nx-panel{position:absolute;top:0;right:58px;bottom:0;width:clamp(340px,34vw,520px);z-index:7;border-left:1px solid var(--rule);
+    transform:translateX(calc(100% + 58px));transition:transform .5s var(--ease-out,cubic-bezier(.16,1,.3,1)),box-shadow .5s;visibility:hidden}
+  .nx-root.nx-auto.nx-open .nx-panel{transform:none;visibility:visible;box-shadow:-30px 0 60px rgba(0,0,0,.22)}
+  .nx-root.nx-auto:not(.nx-open) .nx-panel{transition:transform .45s var(--ease-io,ease-in-out),visibility 0s .45s,box-shadow .45s}
+  /* al entrar, el contenido aparece escalonado */
+  .nx-root.nx-auto.nx-open .nx-panel > .nx-head{animation:nxIn .5s .05s both var(--ease-out,ease-out)}
+  .nx-root.nx-auto.nx-open .nx-panel > #main{animation:nxIn .5s .12s both var(--ease-out,ease-out)}
+  .nx-root.nx-auto.nx-open .nx-panel > .nx-title{animation:nxIn .5s .2s both var(--ease-out,ease-out)}
+}
+@keyframes nxIn{0%{opacity:0;transform:translateX(18px)}100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  .nx-root.nx-auto .nx-panel,.nx-root.nx-auto:not(.nx-open) .nx-panel{transition:none}
+  .nx-root.nx-auto.nx-open .nx-panel > *{animation:none!important}
+}
+/* tarjetas ancladas a la derecha del visor (pieza, orden de apriete, quitar y poner) y botón de pantalla completa: no quedan bajo el panel */
+.nx-stage{--panel-cover:0px}
+.nx-stage .map-card{right:calc(10px + var(--panel-cover));transition:right .45s var(--ease-out,ease-out)}
+.nx-stage .fv-open{right:calc(var(--pad) + var(--panel-cover));transition:right .45s var(--ease-out,ease-out)}
+@media (max-width:600px){.nx-stage .map-card{right:10px}}
+@media (min-width:921px){
+  .nx-slot[data-slot="view"],.nx-slot[data-slot="tour"]{right:calc(14px + var(--panel-cover));transition:right .45s var(--ease-out,ease-out)}
+  #crankBar.nx-crank{right:var(--panel-cover);transition:right .45s var(--ease-out,ease-out)}
+  .nx-top{right:var(--panel-cover);transition:right .45s var(--ease-out,ease-out)}
+}

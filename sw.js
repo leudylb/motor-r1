@@ -2,16 +2,16 @@
    e instalarla como app. Abriendo index.html con doble clic no se usa (los navegadores no lo permiten en file://).
    Estrategia: la app básica se guarda al instalar; el modelo 3D detallado y los videos se guardan la primera vez que se piden. */
 'use strict';
-var VERSION = 'r1-v28';
+var VERSION = 'r1-v29';
 var CORE = [
   './', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'css/app.css', 'css/ui2.css', 'css/shell.css',
+  'css/app.css', 'css/ui2.css', 'css/shell.css', 'css/nx.css',
   'vendor/three.min.js', 'vendor/OrbitControls.js', 'vendor/RoomEnvironment.js', 'vendor/RoundedBoxGeometry.js',
   'data/sources.js', 'data/parts.js', 'data/maintenance.js', 'data/engine_data.js', 'data/quiz.js', 'data/tour.js', 'data/glossary.js', 'data/videos.js', 'data/guides.js', 'data/averias.js', 'data/diagnostico.js', 'data/desgaste.js',
   'js/core/core.js', 'js/core/ficha.js', 'js/core/viewkit.js', 'js/core/despiecekit.js', 'js/core/flowkit.js',
   'js/views/ciclo.js', 'js/views/crossplane.js', 'js/views/distribucion.js', 'js/views/valvulas.js', 'js/views/bloque.js', 'js/views/aceite.js',
   'js/views/refrigeracion.js', 'js/views/embrague.js', 'js/views/caja.js', 'js/views/aire.js', 'js/views/arranque.js', 'js/views/despiece.js', 'js/views/despiece_valvula.js', 'js/views/despiece_embrague.js', 'js/views/despiece_bomba.js', 'js/views/caja3d.js', 'js/views/aceite3d.js', 'js/views/refrig3d.js', 'js/views/admision3d.js', 'js/views/escape3d.js',
-  'js/map3d.js', 'js/throttle.js', 'js/extras.js', 'js/search.js', 'js/planner.js', 'js/tools_mant.js', 'js/averias.js', 'js/glossary.js', 'js/app.js', 'js/cine.js', 'js/fullview.js', 'js/videos.js', 'js/ui.js', 'js/shell.js',
+  'js/map3d.js', 'js/throttle.js', 'js/extras.js', 'js/search.js', 'js/planner.js', 'js/tools_mant.js', 'js/averias.js', 'js/glossary.js', 'js/app.js', 'js/cine.js', 'js/fullview.js', 'js/videos.js', 'js/ui.js', 'js/shell.js', 'js/nx.js',
   'videos/posters/ciclo.jpg', 'videos/posters/crossplane.jpg', 'videos/posters/fluidos.jpg', 'videos/posters/puno.jpg'
 ];
 self.addEventListener('install', function (e) {
