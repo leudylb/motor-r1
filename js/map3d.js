@@ -694,6 +694,7 @@
       P.drum.rotation.x = rad([1, 0, 2, 3, 4, 5, 6].indexOf(Tr.gear) * 50);
       Object.keys(P.gearMeshes).forEach(function (g) { P.gearMeshes[g].forEach(function (m) { m.material.emissive = new THREE.Color(+g === Tr.gear ? 0x7a3a00 : 0x000000); }); });
       if (expl > 0 || explWas) { applyExplode(); explWas = expl > 0; }
+      if (rm) rmApply();
       need = true;
     }
     var explWas = false;
@@ -745,7 +746,7 @@
     function pickable() { return meshes.filter(function (m) { return m.visible && !(xray && m.userData.shell); }); }
     function firstHit(hits) { for (var i = 0; i < hits.length; i++) { var o = hits[i].object; if (!(o.userData.shell && shellMode === 'corte' && hits[i].point.z > CLIPZ)) return hits[i]; } return null; }
     var card = R1.h('div', { class: 'map-card', hidden: '' }); host.appendChild(card);
-    var hint = R1.h('div', { class: 'map-hint' }, 'Arrastra para girar · Ctrl + rueda o pellizco para acercar · toca una pieza'); host.appendChild(hint);
+    var hint = R1.h('div', { class: 'map-hint' }, 'Arrastra para girar · Ctrl + rueda o pellizco para acercar · toca una pieza · doble clic para quitarla y ponerla'); host.appendChild(hint);
     // la cámara vuela suavemente hacia unas mallas (sin cambiar el ángulo de vista)
     function flyTo(ms, k) {
       if (!ms.length) return;
@@ -764,8 +765,9 @@
         '<div class="bar" style="margin:0"><button class="btn sm" type="button" data-a="solo" aria-pressed="' + (iso && iso.part === part ? 'true' : 'false') + '">Solo esta pieza</button>' +
         '<button class="btn sm" type="button" data-a="sys" aria-pressed="' + (iso && iso.sys === sys ? 'true' : 'false') + '">Solo su sistema</button>' +
         (iso ? '<button class="btn sm" type="button" data-a="all">Mostrar todo</button>' : '') +
-        '<button class="btn primary sm" type="button" data-a="corte">Corte 2D</button><button class="btn sm" type="button" data-a="x" aria-label="Cerrar">✕</button></div>';
+        '<button class="btn sm" type="button" data-a="rm">Quitar y poner</button><button class="btn primary sm" type="button" data-a="corte">Corte 2D</button><button class="btn sm" type="button" data-a="x" aria-label="Cerrar">✕</button></div>';
       card.querySelector('[data-a="corte"]').onclick = function () { R1.showView(SYS_VIEW[sys]); };
+      card.querySelector('[data-a="rm"]').onclick = function () { rmOpen(part); };
       card.querySelector('[data-a="solo"]').onclick = function () { setIso(iso && iso.part === part ? null : { part: part }); showCard(sys, part); flyTo(meshes.filter(function (m) { return m.userData.part === part && m.visible; }), 1.8); };
       card.querySelector('[data-a="sys"]').onclick = function () { setIso(iso && iso.sys === sys ? null : { sys: sys }); showCard(sys, part); flyTo(meshes.filter(function (m) { return m.userData.sys === sys && m.visible; }), 1.1); };
       var all = card.querySelector('[data-a="all"]'); if (all) all.onclick = function () { setIso(null); showCard(sys, part); };
@@ -812,6 +814,14 @@
       var hit = firstHit(ray.intersectObjects(pickable(), false));
       if (!hit && xray) hit = firstHit(ray.intersectObjects(shells, false));
       if (hit) { var hp = hit.object.userData.part; showCard(hit.object.userData.sys, hp); flyTo(meshes.filter(function (m) { return m.userData.part === hp && m.visible; })); }
+    });
+    renderer.domElement.addEventListener('dblclick', function (e) {
+      var r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      var hit = firstHit(ray.intersectObjects(pickable(), false));
+      if (!hit && xray) hit = firstHit(ray.intersectObjects(shells, false));
+      if (hit) { e.preventDefault(); rmOpen(hit.object.userData.part); }
     });
     // teclado: flechas giran, +/- acercan
     host.addEventListener('keydown', function (e) {
@@ -1006,6 +1016,102 @@
       var tgt = S.target; if (k === 'culata') { var tv = tiltPt(new THREE.Vector3().fromArray(S.target), 1); tgt = tv.toArray(); }
       seqPanel.hidden = false; R1.map3d.view(S.cam, tgt); seqDraw();
     }
+    // ---------- quitar y poner una pieza (doble clic): la pieza sale de su sitio y vuelve a entrar.
+    // La dirección y la distancia de salida son ILUSTRATIVAS (salen del despiece por sistemas o del centro del motor);
+    // el orden real de desmontaje y lo que hay que quitar antes están en el manual de servicio. Los pares sí vienen del manual.
+    var rm = null;
+    var rmPanel = R1.h('div', { class: 'map-card rm-card', role: 'region', 'aria-label': 'Quitar y poner la pieza' }); rmPanel.hidden = true; host.appendChild(rmPanel);
+    var rmArrow = null;
+    function rmApply() {
+      var t = rm.t, e = t * t * (3 - 2 * t);   // suave al salir y al llegar
+      rm.items.forEach(function (it) { it.m.position.copy(it.base).addScaledVector(it.dir, rm.dist * e); });
+      need = true;
+    }
+    function rmAnim(to, done) {
+      if (!rm) return; var from = rm.t, t0 = performance.now(), ms = 1300 * Math.abs(to - from) + 1;
+      if (R1.reduceMotion) { rm.t = to; rmApply(); rmDraw(); return; }
+      var id = rm.anim = {};
+      (function step() {
+        if (!rm || rm.anim !== id) return;
+        var k = Math.min(1, (performance.now() - t0) / ms); rm.t = from + (to - from) * k; rmApply(); rmSync();
+        if (k < 1) requestAnimationFrame(step); else { rm.anim = null; rmDraw(); if (done) done(); }
+      })();
+    }
+    function rmSync() { var sl = rmPanel.querySelector('input[type=range]'); if (sl) sl.value = rm.t; }
+    function rmDraw() {
+      var p = R1.part(rm.part), name = p ? p.nombre : rm.part, out = rm.t > 0.5;
+      var tq = (p && p.torques || []).slice(0, 3);
+      var gu = (window.R1_GUIAS || []).filter(function (g) { return g.piezas.indexOf(rm.part) >= 0; })[0];
+      rmPanel.innerHTML = '<h3>Quitar y poner: ' + R1.esc(name) + '</h3>' +
+        '<p class="small" style="margin:2px 0 8px">' + R1.esc(R1.SYS[rm.sys] || '') + ' · las demás piezas se ven transparentes</p>' +
+        '<div class="bar" style="margin:0 0 6px"><button class="btn primary sm" type="button" data-r="go">' + (out ? '◀ Poner' : 'Quitar ▶') + '</button>' +
+        '<button class="btn sm" type="button" data-r="loop" aria-pressed="' + (rm.loop ? 'true' : 'false') + '">Repetir</button>' +
+        '<button class="btn sm" type="button" data-r="x">Cerrar</button></div>' +
+        '<input type="range" min="0" max="1" step="0.01" value="' + rm.t + '" aria-label="Cuánto ha salido la pieza" style="width:100%">' +
+        (tq.length ? '<p class="small" style="margin:6px 0 2px"><b>Al poner, apretar (manual de torques):</b></p><ul class="small rm-tq">' + tq.map(function (q) {
+          return '<li>' + R1.esc(q.tornillo) + ': <b>' + R1.esc(q.valor) + '</b>' + (q.pag ? ' (pág. ' + R1.esc(q.pag) + ')' : '') + '</li>'; }).join('') + '</ul>' : '') +
+        (gu ? '<p class="small" style="margin:4px 0"><button class="btn sm" type="button" data-r="guia">Guía paso a paso: ' + R1.esc(gu.titulo) + '</button></p>' : '') +
+        '<p class="small" style="margin:6px 0 0">Movimiento ilustrativo: la dirección de salida no es la del manual. Qué hay que quitar antes y en qué orden: manual de servicio.</p>';
+      rmPanel.querySelector('[data-r="go"]').onclick = function () { rm.loop = false; rmAnim(rm.t > 0.5 ? 0 : 1); };
+      rmPanel.querySelector('[data-r="loop"]').onclick = function () { rm.loop = !rm.loop; rmDraw(); if (rm.loop) rmLoop(); };
+      rmPanel.querySelector('[data-r="x"]').onclick = rmClose;
+      rmPanel.querySelector('input[type=range]').oninput = function () { rm.loop = false; rm.anim = null; rm.t = +this.value; rmApply(); };
+      var gb = rmPanel.querySelector('[data-r="guia"]');
+      if (gb) gb.onclick = function () { rmClose(); R1.showSection('mant'); setTimeout(function () { var d = R1.$('details.guide[data-guide="' + gu.id + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }, 120); };
+    }
+    function rmLoop() {
+      if (!rm || !rm.loop) return;
+      if (R1.reduceMotion) { rm.loop = false; rmAnim(1); return; }
+      var me = rm;
+      rmAnim(rm.t > 0.5 ? 0 : 1, function () { setTimeout(function () { if (rm === me && rm.loop && !rm.anim) rmLoop(); }, 800); });
+    }
+    function rmClose() {
+      if (!rm) return;
+      rm.t = 0; rmApply(); rm.loop = false; rm.anim = null;
+      if (rmArrow) { scene.remove(rmArrow); rmArrow = null; }
+      if (rm.wasPlaying) R1.clock.playing = true;
+      rm = null; rmPanel.hidden = true; hiParts = null; paint();
+    }
+    function rmOpen(part) {
+      if (rm) rmClose();
+      if (seqState) seqClose();
+      var ms = meshes.filter(function (m) { return m.userData.part === part && m.visible; });
+      if (!ms.length) return false;
+      var sys = ms[0].userData.sys, wasPlaying = R1.clock.playing;
+      R1.clock.playing = false;   // el motor se detiene mientras se quita la pieza
+      // dirección de salida (en coordenadas del mundo)
+      var b = new THREE.Box3(); ms.forEach(function (m) { b.expandByObject(m); });
+      var c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z);
+      var v = EXP[part] || EXV[sys] || [0, 0, 0], dir = new THREE.Vector3().fromArray(v);
+      if (dir.length() < 1) { dir.copy(c).setY(c.y - 40); if (dir.length() < 30) dir.set(0, -1, 0); }
+      dir.normalize();
+      var dist = Math.min(420, r * 1.1 + 110);
+      var items = ms.map(function (m) {
+        var inv = new THREE.Matrix3().setFromMatrix4(m.parent.matrixWorld).invert();
+        var ld = dir.clone().applyMatrix3(inv); var sc = ld.length() || 1; ld.divideScalar(sc * sc);   // el padre puede estar escalado
+        return { m: m, base: m.position.clone(), dir: ld };
+      });
+      rm = { part: part, sys: sys, items: items, dist: dist, t: 0, loop: true, wasPlaying: wasPlaying };
+      // resaltar la pieza y volver transparente lo demás
+      card.hidden = true; hiSys = null; hiParts = {}; hiParts[part] = 1; paint();
+      meshes.forEach(function (m) {
+        var mt = m.material;
+        if (m.userData.part === part) { mt.transparent = false; mt.opacity = 1; mt.depthWrite = true; mt.clippingPlanes = null; mt.needsUpdate = true; return; }
+        if (!m.visible) return; mt.transparent = true; mt.opacity = Math.min(mt.opacity, m.userData.shell ? 0.08 : 0.16); mt.depthWrite = false; m.castShadow = false; mt.needsUpdate = true;
+      });
+      // flecha que marca el camino de salida
+      rmArrow = new THREE.ArrowHelper(dir, c, dist, 0xf08a24, Math.min(40, dist * 0.18), Math.min(24, dist * 0.1));
+      rmArrow.line.material.depthTest = false; rmArrow.cone.material.depthTest = false; rmArrow.renderOrder = 8; scene.add(rmArrow);
+      // encuadrar la pieza puesta y quitada
+      var far = b.clone().translate(dir.clone().multiplyScalar(dist)); b.union(far);
+      var cc = b.getCenter(new THREE.Vector3()), rr = Math.max.apply(null, b.getSize(new THREE.Vector3()).toArray());
+      var cd = camera.position.clone().sub(controls.target).normalize();
+      var dd = Math.min(controls.maxDistance, Math.max(controls.minDistance, (rr * 1.5 + 150) * Math.max(1, 1.2 / camera.aspect)));
+      R1.map3d.view(cc.clone().add(cd.multiplyScalar(dd)).toArray(), cc.toArray());
+      rmPanel.hidden = false; rmDraw(); rmLoop();
+      return true;
+    }
+    host.addEventListener('keydown', function (e) { if (e.key === 'Escape' && rm) { rmClose(); e.stopPropagation(); } });
     var exWrap = R1.h('span', { class: 'chip ex-ctl' }, '<button type="button" class="ex-btn" aria-pressed="false">Despiezar</button><input type="range" min="0" max="1" step="0.01" value="0" aria-label="Separación del despiece">');
     var exBtn = exWrap.querySelector('button'), exRg = exWrap.querySelector('input');
     function setExpl(v) { expl = v; exRg.value = v; exBtn.textContent = v > 0.5 ? 'Armar' : 'Despiezar'; exBtn.setAttribute('aria-pressed', v > 0.5 ? 'true' : 'false'); pose(R1.clock.phi); }
@@ -1052,7 +1158,10 @@
       partIds: function () { var o = {}; meshes.forEach(function (m) { if (shownInMode(m)) o[m.userData.part] = 1; }); return Object.keys(o); },
       highlightParts: function (ids) { hiSys = null; hiParts = null; if (ids && ids.length) { hiParts = {}; ids.forEach(function (i) { hiParts[i] = 1; }); } card.hidden = true; paint(); },
       highlightSys: function (s) { hiParts = null; hiSys = s; paint(); },
-      clear: function () { hiParts = null; hiSys = null; iso = null; card.hidden = true; paint(); },
+      clear: function () { if (rm) rmClose(); hiParts = null; hiSys = null; iso = null; card.hidden = true; paint(); },
+      removePart: function (id) { return rmOpen(id); },
+      closeRemove: function () { rmClose(); },
+      get removing() { return rm ? rm.part : null; },
       isolate: function (v) { setIso(v || null); },
       get iso() { return iso; },
       has: function (id) { return meshes.some(function (m) { return m.userData.part === id && shownInMode(m); }); },
