@@ -6,6 +6,48 @@
   'use strict';
   var R1 = window.R1;
 
+  // Líquido continuo dentro de un recorrido: un núcleo con franjas suaves que corren a lo largo (en lugar de bolitas).
+  // R1.liquid(THREE, curva, largo, {r, color, gap, op, col}) → {mesh, set(off, rate, visible, colFn), dispose()}
+  var liqTex = null;
+  R1.liquid = function (THREE, c, len, opt) {
+    if (!liqTex) {
+      var cv = document.createElement('canvas'); cv.width = 128; cv.height = 4; var g = cv.getContext('2d'), im = g.createImageData(128, 4);
+      for (var x = 0; x < 128; x++) {
+        var t = x / 128, w = Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * t), 2.2), v = Math.round(255 * (0.78 + 0.22 * w)), a = Math.round(255 * (0.5 + 0.5 * w));
+        for (var y = 0; y < 4; y++) { var k = (y * 128 + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = a; }
+      }
+      g.putImageData(im, 0, 0); liqTex = cv;
+    }
+    var tex = new THREE.CanvasTexture(liqTex); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+    var gap = opt.gap || 40; tex.repeat.set(Math.max(1, len / gap), 1); tex.needsUpdate = true;
+    var segs = Math.max(8, Math.round(len / 6)), rad = 8;
+    var geo = new THREE.TubeGeometry(c, segs, opt.r || 3, rad, false);
+    var colored = !!opt.col, cols = null;
+    if (colored) { cols = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); }
+    var base = new THREE.Color(colored ? 0xffffff : opt.color);
+    var mat = new THREE.MeshStandardMaterial({ color: base, map: tex, vertexColors: colored, emissive: colored ? 0x000000 : base.clone(), emissiveIntensity: 0.28,
+      roughness: 0.25, metalness: 0.05, transparent: true, opacity: opt.op || 0.9, depthWrite: false });
+    var mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 2;
+    var tc = new THREE.Color(), op = opt.op || 0.9;
+    return {
+      mesh: mesh,
+      set: function (off, rate, vis, colFn) {
+        mesh.visible = vis; if (!vis) return;
+        tex.offset.x = -off / gap;
+        mat.opacity = op * Math.max(0.15, Math.min(1, rate));
+        var fn = colFn || opt.col;
+        if (fn) {
+          for (var i = 0; i <= segs; i++) {
+            fn(i / segs, tc);
+            for (var j = 0; j <= rad; j++) { var k = (i * (rad + 1) + j) * 3; cols[k] = tc.r; cols[k + 1] = tc.g; cols[k + 2] = tc.b; }
+          }
+          geo.attributes.color.needsUpdate = true;
+        }
+      },
+      dispose: function () { geo.dispose(); mat.dispose(); tex.dispose(); }
+    };
+  };
+
   R1.flowView = function (cfg) {
     function mount(host, api) {
       var THREE = window.THREE, A = api.state;
@@ -53,8 +95,7 @@
       function cylX(r, len, seg) { var g = new THREE.CylinderGeometry(r, r, len, seg || 32); g.rotateZ(Math.PI / 2); return geo(g); }
       function cylZ(r, len, seg) { var g = new THREE.CylinderGeometry(r, r, len, seg || 32); g.rotateX(Math.PI / 2); return geo(g); }
       var V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
-      var dropGeo = geo(new THREE.SphereGeometry(3.6, 10, 8)), tmpC = new THREE.Color();
-      // recorrido: tubo transparente (o manguera maciza) + gotas. opt: color, r, gap, speed, free, solid (color de tubo macizo), part, rate(), col(u, color)
+      // recorrido: tubo transparente (o manguera maciza) + líquido que corre por dentro. opt: color, r, gap, speed, free, solid (color de tubo macizo), part, rate(), col(u, color)
       function route(pts, steps, opt) {
         opt = opt || {};
         var col = new THREE.Color(opt.color == null ? 0x6fb6ef : opt.color).convertSRGBToLinear();
@@ -63,9 +104,12 @@
         if (opt.solid == null) disposables.push(tm); else if (opt.op) { tm.transparent = true; tm.opacity = opt.op; tm.depthWrite = false; }
         var tube = new THREE.Mesh(geo(new THREE.TubeGeometry(c, Math.max(8, Math.round(len / 8)), opt.r || 5, 10, false)), tm); scene.add(tube);
         if (opt.part) { tube.userData = { part: opt.part, steps: steps, base: tm.color.clone() }; pickables.push(tube); }
-        var n = Math.max(3, Math.round(len / (opt.gap || 24))), drops = [];
-        for (var i = 0; i < n; i++) { var dm = new THREE.Mesh(dropGeo, new THREE.MeshStandardMaterial({ color: col.clone(), emissive: col.clone(), emissiveIntensity: 0.3, roughness: 0.3 })); disposables.push(dm.material); dm.renderOrder = 2; scene.add(dm); drops.push(dm); }
-        var P = { c: c, len: len, tube: tube, drops: drops, steps: steps, off: Math.random() * len, speed: opt.speed || 1, free: !!opt.free, solid: opt.solid != null, rate: opt.rate, col: opt.col, color: col };
+        var liq = null;
+        if ((opt.gap || 24) < 300) {
+          liq = R1.liquid(THREE, c, len, { r: opt.free ? Math.max(opt.r || 3, 6.5) : (opt.r || 5) * 0.62, color: col, gap: (opt.gap || 24) * 2.2, col: opt.col });
+          disposables.push(liq); scene.add(liq.mesh);
+        }
+        var P = { c: c, len: len, tube: tube, liq: liq, steps: steps, off: Math.random() * len, speed: opt.speed || 1, free: !!opt.free, solid: opt.solid != null, rate: opt.rate, col: opt.col, color: col };
         paths.push(P); return P;
       }
       var H = { THREE: THREE, scene: scene, host: host, stage: stage, std: std, geo: geo, mesh: mesh, see: see, ghost: ghost, cylX: cylX, cylZ: cylZ, V: V, route: route,
@@ -139,14 +183,9 @@
         paths.forEach(function (P) {
           var inStep = !step || P.steps.indexOf(step) >= 0, rate = P.rate ? P.rate() : 1, vis = inStep && rate > 0.001;
           if (!P.solid) P.tube.material.opacity = P.free ? 0 : inStep ? (step ? 0.45 : 0.28) : 0.05;
-          P.drops.forEach(function (d) { d.visible = vis; });
-          if (!vis) return;
-          P.off = (P.off + adv * P.speed * rate) % P.len; if (P.off < 0) P.off += P.len;
-          var n = P.drops.length;
-          P.drops.forEach(function (d, i) {
-            var u = ((P.off + i * P.len / n) % P.len) / P.len; P.c.getPointAt(u, d.position);
-            if (P.col) { P.col(u, tmpC); d.material.color.copy(tmpC); d.material.emissive.copy(tmpC); }
-          });
+          if (!P.liq) return;
+          if (vis) { P.off = (P.off + adv * P.speed * rate) % P.len; if (P.off < 0) P.off += P.len; }
+          P.liq.set(P.off, rate, vis);
         });
         paint();
         renderer.render(scene, camera);

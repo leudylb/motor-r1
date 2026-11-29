@@ -143,13 +143,11 @@
       var c = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', opt.tension == null ? 0.2 : opt.tension), len = c.getLength();
       var tm = new THREE.MeshStandardMaterial({ color: OIL, metalness: 0.1, roughness: 0.3, transparent: true, opacity: opt.free ? 0 : 0.32, depthWrite: false }); disposables.push(tm);
       var tube = new THREE.Mesh(geo(new THREE.TubeGeometry(c, Math.max(8, Math.round(len / 8)), opt.r || 4, 8, false)), tm); scene.add(tube);
-      var n = Math.max(3, Math.round(len / (opt.gap || 26))), drops = [];
-      for (var i = 0; i < n; i++) { var dm = new THREE.Mesh(dropGeo, dropMt); scene.add(dm); drops.push(dm); }
-      var P = { c: c, len: len, tube: tube, drops: drops, steps: steps, off: Math.random() * len, speed: opt.speed || 1, free: !!opt.free };
+      var liq = R1.liquid(THREE, c, len, { r: opt.free ? Math.max(opt.r || 4, 4) : (opt.r || 4) * 0.62, color: OIL, gap: (opt.gap || 26) * 2.2 });
+      disposables.push(liq); scene.add(liq.mesh);
+      var P = { c: c, len: len, tube: tube, liq: liq, steps: steps, off: Math.random() * len, speed: opt.speed || 1, free: !!opt.free };
       paths.push(P); return P;
     }
-    var dropGeo = geo(new THREE.SphereGeometry(3.6, 10, 8));
-    var dropMt = new THREE.MeshStandardMaterial({ color: OIL, emissive: OIL, emissiveIntensity: 0.35, metalness: 0.1, roughness: 0.3 }); disposables.push(dropMt);
     var gx = -10, gy = -40;                                              // conducto principal (esquema)
     route([V(-140, -157, 10), V(-140, -120, 25), V(-140, -100, 40), V(-140, -82, 40)], [2, 3]);                       // colador → bomba
     route([V(-140, -82, 40), V(-110, -84, 84), V(-90, -84, 84), V(10, -70, 130), V(30, -62, 136)], [3, 4, 5]);      // bomba → válvula → enfriador
@@ -184,7 +182,7 @@
       ui.st.textContent = STEPS[step].t; ui.sd.textContent = STEPS[step].d;
       ui.cnt.textContent = step ? 'Tramo ' + step + ' de ' + (STEPS.length - 1) : '';
       host.querySelector('[data-s="-1"]').disabled = step === 0; host.querySelector('[data-s="1"]').disabled = step === STEPS.length - 1;
-      paths.forEach(function (P) { var on = !step || P.steps.indexOf(step) >= 0; P.on = on; P.tube.material.opacity = P.free ? 0 : on ? (step ? 0.5 : 0.32) : 0.06; P.drops.forEach(function (d) { d.visible = on; }); });
+      paths.forEach(function (P) { var on = !step || P.steps.indexOf(step) >= 0; P.on = on; P.tube.material.opacity = P.free ? 0 : on ? (step ? 0.5 : 0.32) : 0.06; P.liq.set(P.off, 1, on); });
       need = true;
     }
     R1.$$('[data-s]', host).forEach(function (b) { b.addEventListener('click', function () { setStep(step + (+b.getAttribute('data-s'))); }); });
@@ -240,13 +238,12 @@
       cams.forEach(function (c) { c.rotation.x = phi * rad / 2; });
       pistons.forEach(function (p, i) { p.position.y = 122 + 14 * Math.cos((phi + THROW[i]) * rad); });
       inner.rotation.x = phi * rad * 0.8; outer.rotation.x = phi * rad * 0.8 * 4 / 5; pumpSpr.rotation.x = inner.rotation.x;
-      // gotas: avanzan con el giro del motor (velocidad ilustrativa)
+      // el aceite avanza con el giro del motor (velocidad ilustrativa)
       var adv = dPhi * 0.22;
       paths.forEach(function (P) {
         if (!P.on) return;
         P.off = (P.off + adv * P.speed) % P.len; if (P.off < 0) P.off += P.len;
-        var n = P.drops.length;
-        P.drops.forEach(function (d, i) { var u = ((P.off + i * P.len / n) % P.len) / P.len; P.c.getPointAt(u, d.position); });
+        P.liq.set(P.off, 1, true);
       });
       paint();
       renderer.render(scene, camera);

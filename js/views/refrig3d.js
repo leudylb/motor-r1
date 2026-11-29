@@ -113,16 +113,16 @@
 
     // ---------- recorridos (tubos + gotas que cambian de color)
     var V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
-    var paths = [], dropGeo = geo(new THREE.SphereGeometry(4, 10, 8));
+    var paths = [];
     function route(pts, steps, opt) {
       opt = opt || {};
       var c = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.2), len = c.getLength();
       var tm = new THREE.MeshStandardMaterial({ color: opt.hose ? 0x26282c : COLD.clone(), metalness: 0.1, roughness: opt.hose ? 0.7 : 0.3, transparent: !opt.hose, opacity: opt.hose ? 1 : 0.3, depthWrite: !!opt.hose }); disposables.push(tm);
       var tube = new THREE.Mesh(geo(new THREE.TubeGeometry(c, Math.max(8, Math.round(len / 8)), opt.r || 6, 10, false)), tm); scene.add(tube);
       if (opt.part) { tube.userData = { part: opt.part, steps: steps, base: tm.color.clone() }; tube.material = tm; pickables.push(tube); }
-      var n = Math.max(3, Math.round(len / 24)), drops = [];
-      for (var i = 0; i < n; i++) { var dm = new THREE.Mesh(dropGeo, new THREE.MeshStandardMaterial({ color: COLD.clone(), emissive: COLD.clone(), emissiveIntensity: 0.3, roughness: 0.3 })); disposables.push(dm.material); dm.renderOrder = 2; scene.add(dm); drops.push(dm); }
-      var P = { c: c, len: len, tube: tube, drops: drops, steps: steps, off: Math.random() * len, kind: opt.kind, t0: opt.t0 || 0, t1: opt.t1 == null ? 1 : opt.t1 };
+      var liq = R1.liquid(THREE, c, len, { r: (opt.r || 6) * 0.62, gap: 52, col: true });
+      disposables.push(liq); scene.add(liq.mesh);
+      var P = { c: c, len: len, tube: tube, liq: liq, steps: steps, off: Math.random() * len, kind: opt.kind, t0: opt.t0 || 0, t1: opt.t1 == null ? 1 : opt.t1 };
       paths.push(P); return P;
     }
     // kind: 'eng' (siempre circula), 'rad' (solo con el termostato abierto). t0/t1: temperatura relativa al principio y al final (0 frío … 1 motor)
@@ -230,14 +230,8 @@
         var rate = P.kind === 'eng' ? (open > 0 ? 1 : 0.3) : P.kind === 'rad' ? open : 0.25;
         var vis = rate > 0.001 && (!step || P.steps.indexOf(step) >= 0);
         if (!P.tube.userData.part) { P.tube.material.opacity = (!step || P.steps.indexOf(step) >= 0) ? (step ? 0.5 : 0.3) : 0.06; tempColor((P.t0 + P.t1) / 2, P.tube.material.color); }
-        P.drops.forEach(function (d) { d.visible = vis; });
-        if (!vis) return;
-        P.off = (P.off + adv * rate) % P.len; if (P.off < 0) P.off += P.len;
-        var n = P.drops.length;
-        P.drops.forEach(function (d, i) {
-          var u = ((P.off + i * P.len / n) % P.len) / P.len; P.c.getPointAt(u, d.position);
-          tempColor(P.t0 + (P.t1 - P.t0) * u, tmpC); d.material.color.copy(tmpC); d.material.emissive.copy(tmpC);
-        });
+        if (vis) { P.off = (P.off + adv * rate) % P.len; if (P.off < 0) P.off += P.len; }
+        P.liq.set(P.off, Math.max(rate, 0.6), vis, function (u, c) { tempColor(P.t0 + (P.t1 - P.t0) * u, c); });
       });
       paint();
       renderer.render(scene, camera);
