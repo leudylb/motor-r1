@@ -2,7 +2,7 @@
    e instalarla como app. Abriendo index.html con doble clic no se usa (los navegadores no lo permiten en file://).
    Estrategia: la app básica se guarda al instalar; el modelo 3D detallado y los videos se guardan la primera vez que se piden. */
 'use strict';
-var VERSION = 'r1-v19';
+var VERSION = 'r1-v20';
 var CORE = [
   './', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'css/app.css', 'css/ui2.css',
@@ -15,7 +15,7 @@ var CORE = [
   'videos/posters/ciclo.jpg', 'videos/posters/crossplane.jpg', 'videos/posters/fluidos.jpg', 'videos/posters/puno.jpg'
 ];
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(CORE.map(function (u) { return new Request(u, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
@@ -27,7 +27,7 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.headers.get('range')) return;   // los videos piden trozos: los sirve la red (o la caché del navegador)
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
-    var net = fetch(req).then(function (res) {
+    var net = fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res && res.ok && res.type === 'basic') { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
       return res;
     }).catch(function () { return hit || new Response('Sin conexión', { status: 503, statusText: 'Sin conexión' }); });
