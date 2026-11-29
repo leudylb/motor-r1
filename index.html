@@ -7,50 +7,22 @@
 <meta name="description" content="Cómo funciona por dentro el motor de la Yamaha YZF-R1 2015-2019: mapa 3D, cortes animados y fichas con fuentes.">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/ui2.css">
+<link rel="stylesheet" href="css/shell.css">
 </head>
 <body>
 <div class="wrap">
-  <header class="hero">
-    <div class="hero-text">
-      <p class="eyebrow">Yamaha YZF-R1 · generación 2015-2019</p>
-      <h1>El motor de la R1 <span class="accent">por dentro</span></h1>
-      <p class="lede">Toca cualquier pieza, o su nombre, para abrir su ficha. Cada cifra lleva su fuente; lo que Yamaha no publica se marca como <b>no publicado</b> o <b>ilustrativo</b>.</p>
-    </div>
-    <dl class="stats" aria-label="Cifras clave del motor">
-      <div><dt>Cilindrada</dt><dd>998 <small>cm³</small></dd><dd class="stat-sub">4 cilindros en línea</dd></div>
-      <div><dt>Calibre × carrera</dt><dd>79,0 × 50,9 <small>mm</small></dd><dd class="stat-sub">a escala real en los cortes</dd></div>
-      <div><dt>Compresión</dt><dd>13,0 <small>: 1</small></dd><dd class="stat-sub">manual del propietario</dd></div>
-      <div><dt>Encendidos</dt><dd>270·180·90·180<small>°</small></dd><dd class="stat-sub">cigüeñal crossplane</dd></div>
-    </dl>
-  </header>
-  <section class="intro-region" aria-label="Etiquetas de los datos y tu moto">
-  <div class="top">
-    <ul class="legend" aria-label="Etiquetas de los datos">
-      <li><span class="tag manual">Manual</span> manual o catálogo</li>
-      <li><span class="tag web">Web</span> Yamaha o prensa</li>
-      <li><span class="tag calculado">Calculado</span> con operación</li>
-      <li><span class="tag ilustrativo">Ilustrativo</span> no publicado</li>
-    </ul>
-  </div>
-  </section>
-
   <nav class="nav" role="tablist" aria-label="Secciones">
-    <button class="tab" role="tab" data-sec="mapa" aria-selected="true">Mapa 3D</button>
-    <button class="tab" role="tab" data-sec="cortes" aria-selected="false">Cortes animados</button>
-    <button class="tab" role="tab" data-sec="acel" aria-selected="false">Acelerador y sonido</button>
+    <button class="tab" role="tab" data-sec="inicio" aria-selected="true">Inicio</button>
+    <button class="tab" role="tab" data-sec="mapa" aria-selected="false">Mapa 3D</button>
+    <button class="tab" role="tab" data-sec="cortes" aria-selected="false">Cortes</button>
+    <button class="tab" role="tab" data-sec="acel" aria-selected="false">Acelerador</button>
     <button class="tab" role="tab" data-sec="videos" aria-selected="false">Videos</button>
-    <button class="tab" role="tab" data-sec="tour" aria-selected="false">Recorrido guiado</button>
+    <button class="tab" role="tab" data-sec="tour" aria-selected="false">Recorrido</button>
     <button class="tab" role="tab" data-sec="quiz" aria-selected="false">Quiz</button>
     <button class="tab" role="tab" data-sec="mant" aria-selected="false">Mantenimiento</button>
     <button class="tab" role="tab" data-sec="glosario" aria-selected="false">Glosario</button>
     <button class="tab" role="tab" data-sec="fuentes" aria-selected="false">Fuentes</button>
   </nav>
-  <div class="searchbar" role="search">
-    <label for="q" class="sr-only">Buscar piezas, guías, averías o códigos</label>
-    <input id="q" type="search" autocomplete="off" placeholder="Buscar pieza, número de pieza, «fig 3», guía, avería o código del tablero…  (atajo: /)" role="combobox" aria-expanded="false" aria-controls="qres" aria-autocomplete="list">
-    <div id="qres" class="qres" role="listbox" hidden></div>
-  </div>
-
   <div class="layout">
     <main id="main">
       <!-- controles del cigüeñal (compartidos por mapa 3D y cortes) -->
@@ -63,7 +35,39 @@
         <span id="angHelp" class="small" style="margin:0">1 ciclo = 2 vueltas (720°)</span>
       </div>
 
-      <section id="sec-mapa" data-section>
+      <section id="sec-inicio" data-section>
+      <header class="hero">
+        <div class="hero-text">
+          <p class="eyebrow">Yamaha YZF-R1 · generación 2015-2019</p>
+          <h1>El motor de la R1 <span class="accent">por dentro</span></h1>
+          <p class="lede">Toca cualquier pieza, o su nombre, para abrir su ficha. Cada cifra lleva su fuente; lo que Yamaha no publica se marca como <b>no publicado</b> o <b>ilustrativo</b>.</p>
+        </div>
+        <dl class="stats" aria-label="Cifras clave del motor">
+          <div><dt>Cilindrada</dt><dd>998 <small>cm³</small></dd><dd class="stat-sub">4 cilindros en línea</dd></div>
+          <div><dt>Calibre × carrera</dt><dd>79,0 × 50,9 <small>mm</small></dd><dd class="stat-sub">a escala real en los cortes</dd></div>
+          <div><dt>Compresión</dt><dd>13,0 <small>: 1</small></dd><dd class="stat-sub">manual del propietario</dd></div>
+          <div><dt>Encendidos</dt><dd>270·180·90·180<small>°</small></dd><dd class="stat-sub">cigüeñal crossplane</dd></div>
+        </dl>
+      </header>
+      <section class="intro-region" aria-label="Etiquetas de los datos y tu moto">
+      <div class="top">
+        <ul class="legend" aria-label="Etiquetas de los datos">
+          <li><span class="tag manual">Manual</span> manual o catálogo</li>
+          <li><span class="tag web">Web</span> Yamaha o prensa</li>
+          <li><span class="tag calculado">Calculado</span> con operación</li>
+          <li><span class="tag ilustrativo">Ilustrativo</span> no publicado</li>
+        </ul>
+      </div>
+      </section>
+      <div class="searchbar" role="search">
+        <label for="q" class="sr-only">Buscar piezas, guías, averías o códigos</label>
+        <input id="q" type="search" autocomplete="off" placeholder="Buscar pieza, número de pieza, «fig 3», guía, avería o código del tablero…  (atajo: /)" role="combobox" aria-expanded="false" aria-controls="qres" aria-autocomplete="list">
+        <div id="qres" class="qres" role="listbox" hidden></div>
+      </div>
+        <div id="homeBody"></div>
+      </section>
+
+      <section id="sec-mapa" data-section hidden>
         <div class="map3d" id="map3d" tabindex="0" aria-label="Mapa 3D del motor. Arrastra para girar, rueda o pellizco para acercar. Usa las teclas de flecha para girar y + o − para acercar."></div>
         <div class="map-legend" id="mapLegend" aria-label="Sistemas"></div>
         <p class="note" id="mapNote"></p>
@@ -159,7 +163,9 @@
 <script src="js/glossary.js"></script>
 <script src="js/app.js"></script>
 <script src="js/cine.js"></script>
+<script src="js/fullview.js"></script>
 <script src="js/videos.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/shell.js"></script>
 </body>
 </html>

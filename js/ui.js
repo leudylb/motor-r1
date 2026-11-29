@@ -168,7 +168,7 @@
   };
   // atajos
   var dlg = null;
-  var KEYS = [['/', 'Ir al buscador'], ['?', 'Ver estos atajos'], ['1 – 9', 'Cambiar de sección (Mapa 3D, Cortes, Acelerador…)'], ['Espacio', 'Pausar o reanudar el giro del motor'],
+  var KEYS = [['Ctrl + K', 'Barra de comandos: buscar piezas, cortes, secciones y acciones'], ['/', 'Buscar (en la portada) o abrir la barra de comandos'], ['?', 'Ver estos atajos'], ['1 – 9', 'Cambiar de sección (Inicio, Mapa 3D, Cortes…)'], ['F', 'Mapa 3D a pantalla completa, sin la interfaz'], ['Espacio', 'Pausar o reanudar el giro del motor'],
     ['← →', 'En el recorrido guiado: paso anterior o siguiente'], ['Flechas', 'Sobre el 3D: girar el motor (haz clic en él antes)'], ['Ctrl + rueda', 'Acercar o alejar el 3D'], ['Esc', 'Cerrar la ficha o esta ventana']];
   function openHelp() {
     if (!dlg) {

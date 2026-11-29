@@ -620,7 +620,7 @@
     // ---------- tamaño y render
     var need = true, active = false;
     function resize() {
-      var w = host.clientWidth, h = host.clientHeight || w / 1.6;
+      var w = host.clientWidth, h = host.clientHeight || w / 1.6; if (!w) return;   // oculto: se ajusta al mostrarse
       renderer.setSize(w, h, false); camera.aspect = w / h;
       if (viewOff) camera.setViewOffset(w, h, -viewOff[0] * w, viewOff[1] * h, w, h); else camera.clearViewOffset();
       camera.updateProjectionMatrix(); need = true;
@@ -716,7 +716,7 @@
     }
 
     // ---------- selección
-    var ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), down = null, xray = true, hiSys = null, hiParts = null;
+    var ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), down = null, xray = true, hiSys = null, hiParts = null, iso = null;   // iso: ver solo una pieza o un sistema
     function paint() {
       if (typeof hovSaved !== 'undefined') { hovSaved = []; hovPart = null; }
       xray = shellMode === 'xray';
@@ -736,7 +736,7 @@
         mt.vertexColors = !!(m.geometry.attributes && m.geometry.attributes.color);   // oclusión horneada en Blender
         m.castShadow = !mt.transparent; m.receiveShadow = true;
         var det = gfx === 'detail' && modelsState === 'ready';
-        m.visible = (det ? !u.retired : !u.detailOnly) && !(u.front && shellMode === 'corte') && !(u.closedOnly && shellMode === 'corte') && !u.seqHidden;
+        m.visible = (det ? !u.retired : !u.detailOnly) && !(u.front && shellMode === 'corte') && !(u.closedOnly && shellMode === 'corte') && !u.seqHidden && (!iso || (iso.part ? u.part === iso.part : u.sys === iso.sys));
         mt.needsUpdate = true;
       });
       need = true;
@@ -746,14 +746,29 @@
     function firstHit(hits) { for (var i = 0; i < hits.length; i++) { var o = hits[i].object; if (!(o.userData.shell && shellMode === 'corte' && hits[i].point.z > CLIPZ)) return hits[i]; } return null; }
     var card = R1.h('div', { class: 'map-card', hidden: '' }); host.appendChild(card);
     var hint = R1.h('div', { class: 'map-hint' }, 'Arrastra para girar · Ctrl + rueda o pellizco para acercar · toca una pieza'); host.appendChild(hint);
+    // la cámara vuela suavemente hacia unas mallas (sin cambiar el ángulo de vista)
+    function flyTo(ms, k) {
+      if (!ms.length) return;
+      var b = new THREE.Box3(); ms.forEach(function (m) { b.expandByObject(m); });
+      var c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z);
+      var dir = camera.position.clone().sub(controls.target).normalize();
+      var dist = Math.min(controls.maxDistance, Math.max(controls.minDistance, (r * (k || 2.2) + 170) * Math.max(1, 1.2 / camera.aspect)));
+      R1.map3d.view(c.clone().add(dir.multiplyScalar(dist)).toArray(), c.toArray());
+    }
+    function setIso(v) { iso = v; paint(); if (R1.map3d && R1.map3d.onIso) R1.map3d.onIso(iso); }
     function showCard(sys, part) {
       hiSys = sys; hiParts = null; paint();
-      var p = R1.part(part);
+      var p = R1.part(part), name = p ? p.nombre : part;
       card.hidden = false;
-      card.innerHTML = '<h3>' + R1.esc(R1.SYS[sys]) + '</h3><p>Pieza tocada: <b>' + R1.esc(p ? p.nombre : part) + '</b></p>' +
-        '<div class="bar" style="margin:0"><button class="btn primary sm" type="button" data-a="corte">Abrir corte 2D</button><button class="btn sm" type="button" data-a="ficha">Ficha</button><button class="btn sm" type="button" data-a="x" aria-label="Cerrar">✕</button></div>';
+      card.innerHTML = '<h3>' + R1.esc(name) + '</h3><p class="small" style="margin:2px 0 8px">' + R1.esc(R1.SYS[sys]) + '</p>' +
+        '<div class="bar" style="margin:0"><button class="btn sm" type="button" data-a="solo" aria-pressed="' + (iso && iso.part === part ? 'true' : 'false') + '">Solo esta pieza</button>' +
+        '<button class="btn sm" type="button" data-a="sys" aria-pressed="' + (iso && iso.sys === sys ? 'true' : 'false') + '">Solo su sistema</button>' +
+        (iso ? '<button class="btn sm" type="button" data-a="all">Mostrar todo</button>' : '') +
+        '<button class="btn primary sm" type="button" data-a="corte">Corte 2D</button><button class="btn sm" type="button" data-a="x" aria-label="Cerrar">✕</button></div>';
       card.querySelector('[data-a="corte"]').onclick = function () { R1.showView(SYS_VIEW[sys]); };
-      card.querySelector('[data-a="ficha"]').onclick = function () { R1.openFicha(part); };
+      card.querySelector('[data-a="solo"]').onclick = function () { setIso(iso && iso.part === part ? null : { part: part }); showCard(sys, part); flyTo(meshes.filter(function (m) { return m.userData.part === part && m.visible; }), 1.8); };
+      card.querySelector('[data-a="sys"]').onclick = function () { setIso(iso && iso.sys === sys ? null : { sys: sys }); showCard(sys, part); flyTo(meshes.filter(function (m) { return m.userData.sys === sys && m.visible; }), 1.1); };
+      var all = card.querySelector('[data-a="all"]'); if (all) all.onclick = function () { setIso(null); showCard(sys, part); };
       card.querySelector('[data-a="x"]').onclick = function () { card.hidden = true; hiSys = null; paint(); };
       R1.openFicha(part);
     }
@@ -796,7 +811,7 @@
       ray.setFromCamera(ndc, camera);
       var hit = firstHit(ray.intersectObjects(pickable(), false));
       if (!hit && xray) hit = firstHit(ray.intersectObjects(shells, false));
-      if (hit) showCard(hit.object.userData.sys, hit.object.userData.part);
+      if (hit) { var hp = hit.object.userData.part; showCard(hit.object.userData.sys, hp); flyTo(meshes.filter(function (m) { return m.userData.part === hp && m.visible; })); }
     });
     // teclado: flechas giran, +/- acercan
     host.addEventListener('keydown', function (e) {
@@ -1037,7 +1052,9 @@
       partIds: function () { var o = {}; meshes.forEach(function (m) { if (shownInMode(m)) o[m.userData.part] = 1; }); return Object.keys(o); },
       highlightParts: function (ids) { hiSys = null; hiParts = null; if (ids && ids.length) { hiParts = {}; ids.forEach(function (i) { hiParts[i] = 1; }); } card.hidden = true; paint(); },
       highlightSys: function (s) { hiParts = null; hiSys = s; paint(); },
-      clear: function () { hiParts = null; hiSys = null; card.hidden = true; paint(); },
+      clear: function () { hiParts = null; hiSys = null; iso = null; card.hidden = true; paint(); },
+      isolate: function (v) { setIso(v || null); },
+      get iso() { return iso; },
       has: function (id) { return meshes.some(function (m) { return m.userData.part === id && shownInMode(m); }); },
       // lleva la cámara hasta una pieza y la resalta (si está oculta por la vista en corte, pasa a carcasas transparentes)
       focus: function (id) {

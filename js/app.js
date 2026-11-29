@@ -3,7 +3,7 @@
   'use strict';
   var R1 = window.R1, $ = R1.$, $$ = R1.$$, C = R1.clock, K = R1.K;
   var VIEW_ORDER = ['ciclo', 'crossplane', 'distribucion', 'valvulas', 'bloque', 'aceite', 'refrigeracion', 'embrague', 'caja', 'aire', 'arranque', 'despiece', 'despiece_valvula', 'despiece_embrague', 'despiece_bomba', 'caja3d', 'aceite3d', 'refrig3d', 'admision3d', 'escape3d'];
-  var current = { sec: 'mapa', view: 'ciclo', mounted: null };
+  var current = { sec: 'inicio', view: 'ciclo', mounted: null };
 
   // ---------- controles del cigüeñal
   var play = $('#play'), spd = $('#spd'), ang = $('#ang');
@@ -115,6 +115,7 @@
   // ---------- inicio
   if (R1.initMap3d) R1.initMap3d($('#map3d'));
   try { var v = localStorage.getItem('r1.view'); if (v && window.R1_VIEWS[v]) current.view = v; } catch (e) { /* nada */ }
-  R1.showSection('mapa');
+  // sección inicial: la del enlace (#mapa, #cortes…) o la portada
+  var h0 = (location.hash || '').slice(1); R1.showSection(document.getElementById('sec-' + h0) ? h0 : 'inicio');
   if (R1.initSearch) R1.initSearch();
 })();
