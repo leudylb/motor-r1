@@ -154,7 +154,10 @@
 
     // ---------- tamaño, color del camino de la fuerza y bucle
     var W = 1, H = 1, v3 = new THREE.Vector3();
-    function resize() { W = stage.clientWidth || 1; H = stage.clientHeight || 1; renderer.setSize(W, H, false); camera.aspect = W / H; camera.fov = W < 600 ? 46 : 34; camera.updateProjectionMatrix(); need = true; }
+    function resize() { W = stage.clientWidth || 1; H = stage.clientHeight || 1; renderer.setSize(W, H, false); camera.aspect = W / H; camera.fov = W < 600 ? 46 : 34; camera.updateProjectionMatrix();
+      var narrow = W < 600; if (narrow !== lastNarrow) { lastNarrow = narrow; var t = Math.tan(camera.fov * Math.PI / 360), d = narrow ? Math.max(120 / t, 205 / (t * camera.aspect)) * 1.38 : 663; v3.copy(camera.position).sub(controls.target).setLength(d); camera.position.copy(controls.target).add(v3); controls.update(); }
+      need = true; }
+    var lastNarrow = null;
     var ro = window.ResizeObserver ? new ResizeObserver(resize) : null; if (ro) ro.observe(stage); else window.addEventListener('resize', resize);
     resize();
     var ORANGE = new THREE.Color(0xff8a2a).convertSRGBToLinear();

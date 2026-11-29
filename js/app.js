@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R1 = window.R1, $ = R1.$, $$ = R1.$$, C = R1.clock, K = R1.K;
-  var VIEW_ORDER = ['ciclo', 'crossplane', 'distribucion', 'valvulas', 'bloque', 'aceite', 'refrigeracion', 'embrague', 'caja', 'aire', 'arranque', 'despiece', 'despiece_valvula', 'despiece_embrague', 'despiece_bomba', 'caja3d'];
+  var VIEW_ORDER = ['ciclo', 'crossplane', 'distribucion', 'valvulas', 'bloque', 'aceite', 'refrigeracion', 'embrague', 'caja', 'aire', 'arranque', 'despiece', 'despiece_valvula', 'despiece_embrague', 'despiece_bomba', 'caja3d', 'aceite3d'];
   var current = { sec: 'mapa', view: 'ciclo', mounted: null };
 
   // ---------- controles del cigüeñal
@@ -58,6 +58,7 @@
     R1.showSection('cortes', true);
     current.view = k;
     $$('[data-view]').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-view') === k ? 'true' : 'false'); });
+    var vtab = vt.querySelector('[data-view="' + k + '"]'); if (vtab && vt.scrollWidth > vt.clientWidth) vt.scrollLeft = vtab.offsetLeft - vt.offsetLeft - (vt.clientWidth - vtab.offsetWidth) / 2;
     if (current.mounted) current.mounted.destroy();
     current.mounted = R1.mountView(k, $('#viewHost'));
     var V = window.R1_VIEWS[k];

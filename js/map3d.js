@@ -589,8 +589,12 @@
     var need = true, active = false;
     function resize() {
       var w = host.clientWidth, h = host.clientHeight || w / 1.6;
-      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); need = true;
+      renderer.setSize(w, h, false); camera.aspect = w / h;
+      if (viewOff) camera.setViewOffset(w, h, -viewOff[0] * w, viewOff[1] * h, w, h); else camera.clearViewOffset();
+      camera.updateProjectionMatrix(); need = true;
     }
+    var snapCache = {};
+    var viewOff = null;   // desplaza la imagen (fracción del ancho y del alto) para dejar sitio a un panel encima del 3D
     // ---------- despiece: cada pieza se separa según su sistema (dirección y distancia ILUSTRATIVAS)
     var expl = 0;
     var EXV = {
@@ -1012,6 +1016,47 @@
         R1.$$('[data-pid]', card).forEach(function (bt) { bt.onclick = function () { R1.openFicha(bt.getAttribute('data-pid')); }; });
         return true;
       },
+      // encuadra y resalta piezas sin tarjeta (para la explicación paso a paso); dir = dirección opcional de la cámara
+      frame: function (ids, dir, k, cyl) {
+        var ms = meshes.filter(function (m) { return ids.indexOf(m.userData.part) >= 0 && shownInMode(m); });
+        if (!ms.length) return false;
+        if (cyl) {   // solo las piezas de ese cilindro (las que caen sobre su eje), si las hay
+          var cx = XC[cyl - 1], bb = new THREE.Box3(), only = ms.filter(function (m) { bb.setFromObject(m); var sx = bb.max.x - bb.min.x; return sx < PITCH * 1.2 && Math.abs((bb.min.x + bb.max.x) / 2 - cx) < PITCH * 0.5; });
+          if (only.length) ms = only;
+        }
+        if (shellMode === 'cerrado') { shellMode = 'corte'; xb.textContent = SHM[shellMode]; }
+        hiSys = null; hiParts = {}; ids.forEach(function (i) { hiParts[i] = 1; }); card.hidden = true; paint();
+        var b = new THREE.Box3(); ms.forEach(function (m) { b.expandByObject(m); });
+        var c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z);
+        var d = dir ? new THREE.Vector3().fromArray(dir).normalize() : camera.position.clone().sub(controls.target).normalize();
+        var dist = Math.min(controls.maxDistance, Math.max(controls.minDistance, (r * (k || 1.5) + 230) * Math.max(1, 1.3 / camera.aspect)));
+        R1.map3d.view(c.clone().add(d.multiplyScalar(dist)).toArray(), c.toArray());
+        return true;
+      },
+      // foto del motor encuadrada en unas piezas (resaltadas), como imagen PNG con fondo transparente; null si no están dibujadas
+      snapshot: function (ids, w, h) {
+        var key = ids.join(',') + '|' + w + 'x' + h + '|' + modelsState + '|' + mode;
+        if (snapCache[key]) return snapCache[key];
+        var ms = meshes.filter(function (m) { return ids.indexOf(m.userData.part) >= 0 && shownInMode(m); });
+        if (!ms.length) return null;
+        var pHi = hiParts, pSys = hiSys, pShell = shellMode;
+        if (shellMode === 'cerrado') shellMode = 'corte';
+        hiSys = null; hiParts = {}; ids.forEach(function (i) { hiParts[i] = 1; }); paint();
+        var b = new THREE.Box3(); ms.forEach(function (m) { b.expandByObject(m); });
+        var c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
+        var cam = new THREE.PerspectiveCamera(30, w / h, 1, 6000), dist = r / Math.sin(15 * Math.PI / 180) * Math.max(1, 1.1 / (w / h)) + 90;
+        cam.position.copy(c).add(new THREE.Vector3(0.8, 0.5, 0.65).normalize().multiplyScalar(dist)); cam.lookAt(c);
+        var size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), url = null;
+        try {
+          renderer.setPixelRatio(2); renderer.setSize(w, h, false); renderer.render(scene, cam);
+          url = renderer.domElement.toDataURL('image/png');
+        } catch (e) { url = null; }
+        renderer.setPixelRatio(pr); renderer.setSize(size.x, size.y, false);
+        hiParts = pHi; hiSys = pSys; shellMode = pShell; paint(); need = true;
+        if (url) snapCache[key] = url;
+        return url;
+      },
+      offset: function (fx, fy) { viewOff = fx || fy ? [fx, fy] : null; resize(); },
       setFlow: function (k, on) { setFlow(k, on); },
       flowsOff: function () { Object.keys(P.flows).forEach(function (k) { setFlow(k, false); }); },
       explode: function (v) { setExpl(v); },

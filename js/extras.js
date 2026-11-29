@@ -87,8 +87,14 @@
       }
       var e = qs[i], q = e.q; answered = false;
       host.innerHTML = '<div class="card"><div class="quiz-prog" aria-hidden="true"><i style="width:' + (i / qs.length * 100).toFixed(1) + '%"></i></div>' +
-        '<p class="tour-step">Pregunta ' + (i + 1) + ' de ' + qs.length + ' · aciertos: ' + score + ' · ' + (mode === 'rapido' ? 'modo rápido' : 'modo completo') + ' <button class="linklike" type="button" data-modes>cambiar de modo</button></p><p class="quiz-q">' + R1.esc(q.q) + '</p><div class="quiz-opts" role="group" aria-label="Opciones"></div><div id="qExp" aria-live="polite"></div></div>';
+        '<p class="tour-step">Pregunta ' + (i + 1) + ' de ' + qs.length + ' · aciertos: ' + score + ' · ' + (mode === 'rapido' ? 'modo rápido' : 'modo completo') + ' <button class="linklike" type="button" data-modes>cambiar de modo</button></p><div class="quiz-body"><div class="quiz-main"><p class="quiz-q">' + R1.esc(q.q) + '</p><div class="quiz-opts" role="group" aria-label="Opciones"></div></div><figure class="quiz-fig" hidden><img alt="" width="320" height="200"><figcaption></figcaption></figure></div><div id="qExp" aria-live="polite"></div></div>';
       host.querySelector('[data-modes]').onclick = intro;
+      // imagen 3D de la pieza (foto del mapa 3D); el nombre se muestra al responder para no dar pistas
+      var fig = host.querySelector('.quiz-fig'), drawn = (q.parts || []).filter(function (id) { return R1.map3d && R1.map3d.has(id); });
+      if (drawn.length && R1.map3d.snapshot) {
+        var url = R1.map3d.snapshot(drawn, 320, 200);
+        if (url) { fig.querySelector('img').src = url; fig.querySelector('img').alt = 'Imagen 3D de la pieza de la pregunta'; fig.querySelector('figcaption').textContent = 'La pieza, resaltada en el mapa 3D'; fig.hidden = false; }
+      }
       var box = host.querySelector('.quiz-opts');
       e.opts.forEach(function (o, k) {
         var b = R1.h('button', { class: 'btn', type: 'button' }, R1.esc(o));
@@ -98,7 +104,10 @@
           box.querySelectorAll('button').forEach(function (x, j) { x.classList.toggle('ok', j === e.ok); x.classList.toggle('ko', j === k && k !== e.ok); x.disabled = j !== e.ok && j !== k; });
           host.querySelector('#qExp').innerHTML = '<p style="margin:10px 0 4px"><b>' + (k === e.ok ? 'Correcto.' : 'No exactamente.') + '</b> ' + R1.esc(q.exp) + '</p>' +
             '<p class="src">' + (q.fuente && q.fuente.length ? 'Fuente: ' + R1.srcLine(q.fuente) : 'Principio general de los motores de 4 tiempos.') + '</p>' +
-            '<button class="btn primary" type="button" id="qNext">' + (i === qs.length - 1 ? 'Ver resultado' : 'Siguiente pregunta →') + '</button>';
+            '<div class="bar"><button class="btn primary" type="button" id="qNext">' + (i === qs.length - 1 ? 'Ver resultado' : 'Siguiente pregunta →') + '</button>' +
+            (drawn.length ? '<button class="btn" type="button" id="q3d">Ver la pieza en el mapa 3D</button>' : '') + '</div>';
+          if (!fig.hidden) { fig.querySelector('figcaption').textContent = drawn.map(function (id) { return R1.partName(id); }).join(' · '); fig.querySelector('img').alt = 'Imagen 3D: ' + fig.querySelector('figcaption').textContent; }
+          if (drawn.length) host.querySelector('#q3d').onclick = function () { if (R1.map3d.highlightParts) { R1.showSection('mapa'); R1.map3d.task(drawn.map(function (id) { return R1.partName(id); }).join(' · '), drawn, ''); } };
           host.querySelector('#qNext').onclick = function () { i++; render(); };
           host.querySelector('#qNext').focus();
         });
@@ -199,9 +208,9 @@
 
   // ---------- fuentes
   R1.initSources = function (host) {
-    var h = ['<div class="card"><h2 style="margin:0 0 4px;font-family:var(--display)">Fuentes</h2><p class="small">Jerarquía: catálogo de piezas &gt; manual de servicio 2015 y manual de torques (que sale de sus tablas) &gt; manual del propietario &gt; inventario de tornillería &gt; web (Yamaha &gt; prensa &gt; otros). Las fuentes "Otro" son webs no oficiales y se marcan en cada dato.</p><div class="scrollx"><table class="tbl"><thead><tr><th>Fuente</th><th>Nivel</th><th>Dónde</th></tr></thead><tbody>'];
+    var h = ['<div class="card"><h2 style="margin:0 0 4px;font-family:var(--display)">Fuentes</h2><p class="small">Jerarquía: catálogo de piezas &gt; manual de servicio 2015 y manual de torques (que sale de sus tablas) &gt; manual del propietario &gt; inventario de tornillería &gt; web (Yamaha &gt; prensa &gt; otros). Las fuentes "Otro" son webs no oficiales y se marcan en cada dato.</p><div class="scrollx"><table class="tbl tbl-cards"><thead><tr><th>Fuente</th><th>Nivel</th><th>Dónde</th></tr></thead><tbody>'];
     (window.R1_SOURCES || []).forEach(function (s) {
-      h.push('<tr><td>' + R1.esc(s.titulo) + (s.nota ? '<span class="src">' + R1.esc(s.nota) + '</span>' : '') + '</td><td>' + R1.esc(s.nivel) + '</td><td>' + (s.url ? '<a href="' + R1.esc(s.url) + '" target="_blank" rel="noopener">enlace</a>' : R1.esc(s.archivo)) + '</td></tr>');
+      h.push('<tr><td>' + R1.esc(s.titulo) + (s.nota ? '<span class="src">' + R1.esc(s.nota) + '</span>' : '') + '</td><td data-k="Nivel">' + R1.esc(s.nivel) + '</td><td data-k="Dónde">' + (s.url ? '<a href="' + R1.esc(s.url) + '" target="_blank" rel="noopener">enlace</a>' : R1.esc(s.archivo)) + '</td></tr>');
     });
     h.push('</tbody></table></div></div>');
     host.innerHTML = h.join('');
