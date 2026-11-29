@@ -21,9 +21,11 @@
         '<button class="btn sm" type="button" data-p="-1">▼ Bajar</button><button class="btn sm" type="button" data-p="1">▲ Subir</button>' +
         '<button class="btn sm" type="button" data-cl aria-pressed="false">Apretar el embrague</button>' +
         '<label class="ctl">Motor <input type="range" min="1200" max="14000" step="100" data-rpm aria-label="Régimen del motor"><output data-rpmo></output></label>' +
+        '<button class="btn sm primary" type="button" data-slow aria-pressed="false">▶ Cámara lenta: de 2.ª a 3.ª</button>' +
       '</div>' +
       '<div class="dz-stage" tabindex="0" aria-label="Caja de cambios en 3D. Arrastra para girar, Ctrl + rueda o pellizco para acercar."><div class="dz-lbls"></div></div>' +
-      '<div class="dz-step" aria-live="polite"><b data-st></b><p data-sd></p></div>';
+      '<div class="dz-step" aria-live="polite"><b data-st></b><p data-sd></p></div>' +
+      '<div class="bar slow-bar" hidden><span class="small" data-sn></span><button class="btn sm" type="button" data-sp>◀ Anterior</button><button class="btn sm primary" type="button" data-sx>Siguiente ▶</button><button class="btn sm" type="button" data-sq>Salir de la cámara lenta</button></div>';
     var stage = host.querySelector('.dz-stage'), lblBox = host.querySelector('.dz-lbls');
     if (!THREE) { stage.innerHTML = '<p class="small" style="padding:12px">No se pudo cargar three.js.</p>'; return; }
     var renderer;
@@ -115,13 +117,42 @@
     // ---------- interfaz y estado
     var ui = { st: host.querySelector('[data-st]'), sd: host.querySelector('[data-sd]'), rpm: host.querySelector('[data-rpm]'), rpmo: host.querySelector('[data-rpmo]'), cl: host.querySelector('[data-cl]') };
     var drumAng = 0, need = true;
+    // ---------- cámara lenta de un cambio de 2.ª a 3.ª (secuencia ILUSTRATIVA, relaciones reales)
+    var slow = -1, ovr = {}, rpm2 = 0;
+    var SLOW = [
+      { t: 'Vas en 2.ª', f: PID[2], d: 'El collarín de garras de la izquierda está metido en el engranaje de 2.ª: ese par lleva la fuerza (en naranja). Pulsa «Siguiente ▶».',
+        go: function () { T.set('clutch', 0); T.set('gear', 2); ovr = {}; } },
+      { t: '1 · Aprietas el embrague', f: ['f19-01'], d: 'La maneta separa los discos: la caja deja de recibir fuerza del motor. Así las garras pueden salir sin estar empujadas.',
+        go: function () { T.set('gear', 2); T.set('clutch', 1); ovr = {}; } },
+      { t: '2 · Levantas el pedal: gira el tambor', f: ['f21-01'], d: 'El pedal mueve el eje del cambio, que gira el tambor un paso. Sus ranuras tienen curvas: al girar, empujan las horquillas a un lado o al otro.',
+        go: function () { T.set('gear', 2); T.set('clutch', 1); ovr = { drum: ORDER.indexOf(3) * 50 }; } },
+      { t: '3 · Sale el collarín de 2.ª', f: ['f21-03'], d: 'La primera horquilla lleva su collarín al centro: el engranaje de 2.ª vuelve a girar suelto. Por un instante no hay ninguna marcha metida.',
+        go: function () { T.set('gear', 2); T.set('clutch', 1); ovr = { drum: ORDER.indexOf(3) * 50, sl: [0, 0, 0] }; } },
+      { t: '4 · Entra el collarín en 3.ª', f: ['f21-04'].concat(PID[3]), d: 'La segunda horquilla empuja su collarín hacia el engranaje de 3.ª y las garras entran en sus ventanas: ahora ese engranaje queda unido al eje secundario.',
+        go: function () { T.set('gear', 3); T.set('clutch', 1); ovr = {}; } },
+      { t: '5 · Sueltas el embrague', f: PID[3], d: '', go: function () { T.set('gear', 3); T.set('clutch', 0); ovr = {}; } }
+    ];
+    function slowText() {
+      var S = SLOW[slow]; ui.st.textContent = S.t;
+      if (slow === SLOW.length - 1) {
+        var r3 = Math.round(rpm2 * T.ratio(3) / T.ratio(2) / 10) * 10;
+        ui.sd.textContent = 'Los discos vuelven a apretarse y la fuerza pasa por el par de 3.ª (' + T.TEETH[3][1] + '/' + T.TEETH[3][0] + '). A la misma velocidad, el motor baja de ' + R1.fmtInt(rpm2) + ' a unas ' + R1.fmtInt(r3) + ' rpm (calculado: ' + R1.fmt(T.ratio(2), 3) + ' → ' + R1.fmt(T.ratio(3), 3) + ').';
+      } else ui.sd.textContent = S.d;
+      host.querySelector('[data-sn]').textContent = 'Paso ' + (slow + 1) + ' de ' + SLOW.length;
+      host.querySelector('[data-sp]').disabled = slow === 0;
+      host.querySelector('[data-sx]').textContent = slow === SLOW.length - 1 ? 'Repetir' : 'Siguiente ▶';
+    }
+    function slowGo(n) { slow = n; SLOW[n].go(); sync(); }
+    function slowStart() { rpm2 = T.rpm; host.querySelector('.slow-bar').hidden = false; ui.slow.setAttribute('aria-pressed', 'true'); slowGo(0); host.querySelector('[data-sx]').focus({ preventScroll: true }); }
+    function slowStop() { slow = -1; ovr = {}; host.querySelector('.slow-bar').hidden = true; ui.slow.setAttribute('aria-pressed', 'false'); sync(); ui.slow.focus({ preventScroll: true }); }
     function sync() {
       R1.$$('[data-g]', host).forEach(function (b) { b.setAttribute('aria-checked', +b.getAttribute('data-g') === T.gear ? 'true' : 'false'); });
       ui.rpm.value = T.rpm; ui.rpmo.textContent = R1.fmtInt(T.rpm) + ' rpm';
       ui.cl.setAttribute('aria-pressed', T.clutch > 0.5 ? 'true' : 'false'); ui.cl.textContent = T.clutch > 0.5 ? 'Soltar el embrague' : 'Apretar el embrague';
-      sliders.forEach(function (s) { s.target = T.gear === s.left ? -10 : T.gear === s.right ? 10 : 0; });
+      sliders.forEach(function (s, i) { s.target = ovr.sl ? ovr.sl[i] : T.gear === s.left ? -10 : T.gear === s.right ? 10 : 0; });
       var g = T.gear, sp = T.speeds();
-      if (g === 0) { ui.st.textContent = 'Punto muerto'; ui.sd.textContent = 'Los tres collarines están en el centro: todos los engranajes del eje secundario giran sueltos y el eje no recibe fuerza.'; }
+      if (slow >= 0) slowText();
+      else if (g === 0) { ui.st.textContent = 'Punto muerto'; ui.sd.textContent = 'Los tres collarines están en el centro: todos los engranajes del eje secundario giran sueltos y el eje no recibe fuerza.'; }
       else {
         ui.st.textContent = 'Marcha ' + g + ': ' + T.TEETH[g][1] + '/' + T.TEETH[g][0] + ' = ' + R1.fmt(T.ratio(g), 3);
         ui.sd.textContent = (T.clutch > 0.5 ? 'Con el embrague apretado no llega fuerza aunque la marcha esté puesta. ' : 'El collarín de garras une el engranaje de ' + g + '.ª al eje secundario: es el único par que transmite (en naranja). ') +
@@ -134,6 +165,12 @@
     R1.$$('[data-p]', host).forEach(function (b) { b.addEventListener('click', function () { var i = ORDER.indexOf(T.gear) + (+b.getAttribute('data-p')); if (i >= 0 && i < ORDER.length) setGear(ORDER[i]); }); });
     ui.cl.addEventListener('click', function () { T.set('clutch', T.clutch > 0.5 ? 0 : 1); sync(); });
     ui.rpm.addEventListener('input', function () { T.set('rpm', +ui.rpm.value); sync(); });
+    ui.slow = host.querySelector('[data-slow]');
+    ui.slow.addEventListener('click', function () { if (slow >= 0) slowStop(); else slowStart(); });
+    host.querySelector('[data-sp]').addEventListener('click', function () { if (slow > 0) slowGo(slow - 1); });
+    host.querySelector('[data-sx]').addEventListener('click', function () { slowGo(slow === SLOW.length - 1 ? 0 : slow + 1); });
+    host.querySelector('[data-sq]').addEventListener('click', slowStop);
+    R1.$$('[data-g],[data-p],[data-cl]', host).forEach(function (b) { b.addEventListener('click', function () { if (slow >= 0) slowStop(); }, true); });
     var offT = T.on(function () { sync(); });
 
     // clic y paso del ratón
@@ -167,8 +204,10 @@
         var p = m.userData.part, role = m.userData.role, si = SL.map(function (x) { return x[0] === g || x[1] === g; }).indexOf(true);
         var flow = on && (role === 'in' || role === 'out' || role === 'g' + g || role === 's' + si);
         m.material.color.copy(m.userData.base); if (flow) m.material.color.lerp(ORANGE, 0.55);
-        var e = p === sel ? 0.3 : p === hov ? 0.22 : 0; m.material.emissive.setRGB(0.15 * e, 0.45 * e, 1.0 * e);
+        var foc = slow >= 0 && SLOW[slow].f.indexOf(p) >= 0;
+        var e = p === sel ? 0.3 : p === hov ? 0.22 : foc ? 0.35 + 0.15 * Math.sin(performance.now() / 180) : 0; m.material.emissive.setRGB(0.15 * e, 0.45 * e, 1.0 * e);
       });
+      if (slow >= 0) need = true;
     }
     var raf = 0, last = performance.now(), mainAng = 0, lastTot = R1.clock.total || 0;
     function frame(now) {
@@ -179,9 +218,9 @@
       var dMain = T.clutch < 0.5 ? dPhi / T.PRIMARY : 0;
       if (dMain) { mainAng += dMain; need = true; }
       // animación del cambio: collarines y tambor van hacia su posición
-      var tgtDrum = ORDER.indexOf(T.gear) * 50;
-      if (Math.abs(drumAng - tgtDrum) > 0.1) { drumAng += (tgtDrum - drumAng) * Math.min(1, dt * 10); need = true; }
-      sliders.forEach(function (s) { if (Math.abs(s.off - s.target) > 0.02) { s.off += (s.target - s.off) * Math.min(1, dt * 10); need = true; } });
+      var tgtDrum = ovr.drum != null ? ovr.drum : ORDER.indexOf(T.gear) * 50, rate = slow >= 0 && !R1.reduceMotion ? 1.6 : 10;
+      if (Math.abs(drumAng - tgtDrum) > 0.1) { drumAng += (tgtDrum - drumAng) * Math.min(1, dt * rate); need = true; }
+      sliders.forEach(function (s) { if (Math.abs(s.off - s.target) > 0.02) { s.off += (s.target - s.off) * Math.min(1, dt * rate); need = true; } });
       if (controls.update()) need = true;
       if (!need || !stage.isConnected) return;
       need = false;

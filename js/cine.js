@@ -33,7 +33,7 @@
     var panel = R1.h('div', { class: 'cine', role: 'dialog', 'aria-label': 'Una explosión, paso a paso' });
     panel.hidden = true;
     panel.innerHTML = '<div class="cine-top"><span class="cine-n" data-n></span><button class="cine-x" type="button" aria-label="Cerrar la explicación">✕</button></div>' +
-      '<h3 data-t></h3><p data-d></p><div class="cine-dots" data-dots></div>' +
+      '<h2 data-t></h2><p data-d></p><div class="cine-dots" data-dots></div>' +
       '<div class="bar"><button class="btn sm" type="button" data-p>◀</button><button class="btn sm primary" type="button" data-nx>Siguiente ▶</button><button class="btn sm" type="button" data-auto aria-pressed="false">Reproducir solo</button></div>';
     host.appendChild(panel);
     var dots = panel.querySelector('[data-dots]');

@@ -91,7 +91,7 @@
   };
 
   R1.initCompression = function (host) {
-    var card = R1.h('div', { class: 'card tool-card' });
+    var card = R1.h('div', { class: 'card tool-card comp' });
     card.innerHTML = '<h2 style="margin:0 0 4px;font-family:var(--display)">Revisor de la compresión</h2>' +
       '<p class="small" style="margin:0 0 8px">Escribe la presión de cada cilindro (kPa a 250 rpm, motor caliente, acelerador abierto del todo). Límites del manual de servicio 2015 (págs. 5-1 y 5-2): estándar 1450 kPa, mínimo 1260, máximo 1630, y no más de 100 kPa de diferencia entre cilindros.</p>' +
       '<div class="comp-grid">' + [1, 2, 3, 4].map(function (c) { return '<label class="ctl">Cilindro #' + c + ' <input type="text" inputmode="numeric" data-c="' + c + '" placeholder="1450" aria-label="Compresión del cilindro ' + c + ' en kPa"></label>'; }).join('') + '</div>' +

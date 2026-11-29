@@ -293,7 +293,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;padding:3px 8px;border
 .cine-chip{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
 .cine-chip[aria-pressed="true"]{background:var(--panel);color:var(--accent)}
 .cine{position:absolute;left:12px;bottom:12px;width:min(360px,calc(100% - 24px));z-index:5;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line-soft);border-radius:var(--r-md);box-shadow:var(--shadow-2);padding:12px 14px;animation:popIn .25s var(--ease-out)}
-.cine h3{margin:2px 0 4px;font-family:var(--display);font-size:20px}
+.cine h2{margin:2px 0 4px;font-family:var(--display);font-size:20px}
 .cine p{margin:0 0 8px;font-size:14px;line-height:1.45}
 .cine .bar{margin:0;gap:6px}
 .cine-top{display:flex;justify-content:space-between;align-items:center}
@@ -304,7 +304,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;padding:3px 8px;border
 .cine-dots button{all:unset;cursor:pointer;width:22px;height:6px;border-radius:3px;background-color:var(--line)}
 .cine-dots button.on{background-color:var(--accent)}
 .cine-dots button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-@media (max-width:600px){.cine{left:8px;right:8px;bottom:8px;width:auto;padding:10px 12px}.cine h3{font-size:17px}.cine p{font-size:13px}}
+@media (max-width:600px){.cine{left:8px;right:8px;bottom:8px;width:auto;padding:10px 12px}.cine h2{font-size:17px}.cine p{font-size:13px}}
 @media (pointer:coarse){.cine-dots button{height:10px;padding:8px 0;background-clip:content-box}}
 @media (max-width:600px){.map3d:has(.cine:not([hidden])){aspect-ratio:auto;height:min(560px,82vh)}}
 
@@ -315,3 +315,13 @@ kbd{display:inline-block;min-width:26px;text-align:center;padding:3px 8px;border
 .quiz-fig img{display:block;width:100%;height:auto}
 .quiz-fig figcaption{font-size:12px;color:var(--muted);margin-top:4px}
 @media (max-width:700px){.quiz-body{grid-template-columns:minmax(0,1fr)}.quiz-fig{order:-1;max-width:300px;margin:0 auto 4px}}
+
+/* ---- diagnóstico guiado */
+.diag{border:1px solid var(--line-soft);border-left:4px solid var(--accent);border-radius:var(--r-md);padding:10px 14px;margin:6px 0 10px;background:var(--accent-soft)}
+.diag-k{margin:0 0 2px;font-weight:700;font-size:13px;color:var(--accent)}
+.diag-n{margin:0;color:var(--muted)}
+.diag-q{font-family:var(--display);font-size:19px;font-weight:700;margin:4px 0 8px}
+.diag .bar{margin:6px 0}
+.diag-c{margin:4px 0 6px;padding-left:22px}
+.diag-c li{margin:0 0 4px}
+.av-all summary{cursor:pointer;font-weight:600;margin:4px 0}
