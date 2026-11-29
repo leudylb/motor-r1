@@ -95,7 +95,8 @@
       clearTimeout(autoT); if (auto && i < STEPS.length - 1) autoT = setTimeout(function () { go(i + 1); }, 9000);
     }
     function open() {
-      R1.showSection('mapa'); wasFx = R1.map3d.effects(false); R1.map3d.effects(wasFx);
+      R1.showSection('mapa'); if (R1.map3d.closeGuide) R1.map3d.closeGuide(); if (R1.map3d.closeRemove) R1.map3d.closeRemove();
+      wasFx = R1.map3d.effects(false); R1.map3d.effects(wasFx);
       panel.hidden = false; btn.setAttribute('aria-pressed', 'true'); placeView(); go(0); lastK = -1; dialSync(R1.clock.phi);
       panel.querySelector('[data-nx]').focus({ preventScroll: true });
     }

@@ -171,3 +171,20 @@ dialog.cmdk::backdrop{background:rgba(10,14,22,.45);backdrop-filter:blur(3px)}
 }
 .rm-card .rm-h{margin:0 0 4px;font-family:var(--display);font-size:18px;line-height:1.2}
 @media (max-width:600px){.rm-card .rm-h{font-size:15px}}
+
+/* guías de desarmado: mensajes, progreso y pasos */
+.rm-say,.gd-say{font-size:14px;margin:0 0 8px;line-height:1.45}
+.rm-say .rm-n{display:inline-block;font-size:12px;font-weight:700;color:var(--accent);margin-right:4px}
+.rm-say.flash,.gd-say.flash{animation:sayFlash .6s var(--ease-out,ease-out)}
+@keyframes sayFlash{0%{background:color-mix(in srgb,var(--accent) 22%,transparent)}100%{background:transparent}}
+.gd-card h2{display:flex;align-items:center;gap:8px}
+.gd-card h2 .sw{width:14px;height:14px;border-radius:4px;flex:none}
+.gd-prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:0 0 8px}
+.gd-prog i{display:block;height:100%;background:var(--accent);transition:width .3s var(--ease-out,ease-out)}
+.gd-card .cine-dots span{width:14px;height:6px;border-radius:3px;background-color:var(--line)}
+.gd-card .cine-dots span.done{background-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.gd-card .cine-dots span.on{background-color:var(--accent)}
+.gd-card .gd-note{margin:6px 0 0;font-size:12px;opacity:.85}
+.map3d:has(.gd-card:not([hidden])) .crank-ov,.map3d:has(.gd-card:not([hidden])) .map-hint{display:none}
+@media (max-width:600px){.gd-card .gd-note{display:none}.gd-card p{font-size:13px}}
+@media (prefers-reduced-motion:reduce){.rm-say.flash,.gd-say.flash{animation:none}}

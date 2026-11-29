@@ -72,6 +72,7 @@
       '<div class="home-quick" role="group" aria-label="Accesos rápidos">' +
         '<button class="btn primary" type="button" data-q="mapa">' + IC.mapa + 'Abrir el motor en 3D</button>' +
         '<button class="btn" type="button" data-q="cine">' + IC.play + 'Una explosión, paso a paso</button>' +
+        '<button class="btn" type="button" data-q="gd">🔧 Desarmar el motor paso a paso</button>' +
         '<button class="btn" type="button" data-q="full">' + IC.full + 'Motor a pantalla completa</button>' +
         '<button class="btn" type="button" data-q="cmd">' + IC.search + 'Buscar <kbd>Ctrl K</kbd></button>' +
       '</div>' +
@@ -88,6 +89,7 @@
       '<p class="small home-reset">El progreso se guarda solo en este navegador. <button class="linklike" type="button" data-reset>Borrar mi progreso</button></p>';
     $$('[data-route]', box).forEach(function (b) { b.addEventListener('click', function () { ROUTES.filter(function (r) { return r.k === b.getAttribute('data-route'); })[0].go(); }); });
     box.querySelector('[data-q="mapa"]').addEventListener('click', function () { R1.showSection('mapa'); });
+    box.querySelector('[data-q="gd"]').addEventListener('click', function () { R1.showSection('mapa'); setTimeout(function () { if (R1.map3d && R1.map3d.guide) R1.map3d.guide(); }, 250); });
     box.querySelector('[data-q="cine"]').addEventListener('click', function () { R1.showSection('mapa'); setTimeout(function () { if (R1.cine) R1.cine.open(); }, 250); });
     box.querySelector('[data-q="full"]').addEventListener('click', function () { R1.showSection('mapa'); setTimeout(function () { if (R1.fullView) R1.fullView.enter(); }, 60); });
     box.querySelector('[data-q="cmd"]').addEventListener('click', function () { openCmd(); });
@@ -223,6 +225,7 @@
     $$('.nav .tab').forEach(function (t) { var k = t.getAttribute('data-sec'); A.push({ t: 'Ir a ' + t.textContent.trim(), k: 'Sección', ic: IC[k] || '', run: function () { R1.showSection(k); } }); });
     A.push({ t: 'Motor a pantalla completa (sin interfaz)', k: 'Mapa 3D', ic: IC.full, run: inMap(function () { if (R1.fullView) R1.fullView.enter(); }) });
     A.push({ t: 'Una explosión, paso a paso', k: 'Mapa 3D', ic: IC.play, run: inMap(function () { if (R1.cine) R1.cine.open(); }) });
+    A.push({ t: 'Desarmar el motor paso a paso (y volver a armarlo)', k: 'Mapa 3D', ic: IC.mapa, run: inMap(function () { R1.map3d.guide(); }) });
     A.push({ t: 'Vista inicial del motor', k: 'Mapa 3D', ic: IC.mapa, run: inMap(function () { R1.map3d.clear(); R1.map3d.view([640, 420, 780], [0, 40, 0]); }) });
     [['Explosiones: activar o quitar', /Explosiones/], ['Humo: activar o quitar', /Humo/], ['Flujo de aceite: activar o quitar', /Aceite/], ['Flujo de agua (refrigerante): activar o quitar', /Agua/],
       ['Flujo de aire: activar o quitar', /Aire/], ['Despiezar o montar el motor', /Despiezar|Montar/], ['Carcasas: en corte, transparentes o cerradas', /Carcasas/], ['Aspecto real o colores por sistema', /Aspecto|Colores por sistema/]]
