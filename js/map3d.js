@@ -360,30 +360,54 @@
       var cap = new THREE.Mesh(new THREE.CircleGeometry(K.BORE / 2 - 0.6, 40), m.material); cap.rotation.x = Math.PI / 2; cap.position.y = 0.5; m.add(cap);
       m.position.set(x, 120, 0); m.renderOrder = 5; m.visible = false; scene.add(m); return m;
     });
+    // llama de la combustión (ILUSTRATIVA): llena el espacio entre la culata y la corona del pistón.
+    // Sale de la bujía (arriba en el centro), el frente avanza con turbulencia, el gas quemado se enfría de amarillo a rojo.
+    var FLAME_VS = [
+      'uniform float uH; varying vec3 vP;',
+      'void main() { vP = vec3(position.x, position.y * uH, position.z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'].join('\n');
     var FLAME_FS = [
-      'uniform float uFront, uK, uTime, uR; varying vec3 vP;',
-      'float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
-      'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
-      '  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }',
+      'uniform float uFront, uK, uTime, uMax, uR; varying vec3 vP;',
+      'float h31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }',
+      'float vn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);',
+      '  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),',
+      '             mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }',
+      'float fbm(vec3 p) { return 0.55 * vn(p) + 0.3 * vn(p * 2.1 + 3.7) + 0.15 * vn(p * 4.3 + 7.1); }',
       'void main() {',
-      '  float d = length(vP - vec3(0.0, uR, 0.0)) / (uR * 1.42);',              // 0 en la bujía, 1 en el borde de la cámara
-      '  float nz = (vn(vP.xz * 0.16 + uTime * 2.5) - 0.5) * 0.22;',
-      '  float fr = uFront + nz;',
-      '  float inside = 1.0 - smoothstep(fr - 0.05, fr + 0.01, d);',
-      '  float rim = smoothstep(fr - 0.2, fr - 0.02, d) * inside;',                // frente de llama, más brillante
-      '  float fl = 0.8 + 0.4 * vn(vP.xz * 0.35 - vec2(0.0, uTime * 7.0));',
-      '  vec3 c = mix(vec3(0.95, 0.2, 0.02), vec3(1.0, 0.6, 0.1), rim) * fl + rim * 0.2;',
-      '  float sp = (1.0 - smoothstep(0.0, 0.22, d)) * (1.0 - smoothstep(0.08, 0.3, uFront));',   // chispa de la bujía
-      '  c = mix(c, vec3(1.0, 0.98, 0.9), sp); float a = max(inside * (0.5 + 0.5 * rim), sp) * uK;',
-      '  gl_FragColor = linearToOutputTexel(vec4(c, a));',
+      '  float d = length(vP) / uMax;',                                              // 0 en la bujía, 1 en el punto más lejano
+      '  float tu = fbm(vP * 0.07 + vec3(0.0, uTime * 3.0, uTime * 1.3));',
+      '  float fr = uFront + (tu - 0.5) * 0.28;',                                    // frente arrugado por la turbulencia
+      '  float inside = 1.0 - smoothstep(fr - 0.03, fr + 0.015, d);',
+      '  float edge = (1.0 - smoothstep(0.0, 0.05, abs(d - fr))) * step(0.02, uFront);', // frente fino, el más caliente
+      '  float age = clamp((fr - d) / 0.7, 0.0, 1.0);',                             // cuánto hace que pasó el frente
+      '  float fl = 0.55 + 0.9 * fbm(vP * 0.13 - vec3(0.0, uTime * 9.0, uTime * 2.0));',
+      '  vec3 hot = vec3(1.0, 0.86, 0.45), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.65, 0.1, 0.03);',
+      '  vec3 c = mix(mix(hot, mid, smoothstep(0.0, 0.45, age)), cool, smoothstep(0.45, 1.0, age)) * fl;',
+      '  c = mix(c, vec3(0.75, 0.85, 1.0), edge * 0.65);',                           // borde azulado: la mezcla recién encendida
+      '  float sp = (1.0 - smoothstep(0.0, 0.16, d)) * (1.0 - smoothstep(0.05, 0.22, uFront));',   // chispa de la bujía
+      '  c = mix(c, vec3(1.0, 0.98, 0.92), sp);',
+      '  float a = max(inside * (0.42 + 0.45 * (1.0 - age)) * (0.7 + 0.3 * fl) + edge * 0.85, sp) * uK;',
+      '  gl_FragColor = linearToOutputTexel(vec4(c, clamp(a, 0.0, 1.0)));',
       '}'].join('\n');
-    // fuego de la explosión: llena la cámara de combustión (cúpula bajo la culata) y se extiende desde la bujía (ILUSTRATIVO)
+    var glowTex = (function () {
+      var c = document.createElement('canvas'); c.width = c.height = 64; var x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,244,200,0.95)'); g.addColorStop(0.45, 'rgba(255,170,60,0.45)'); g.addColorStop(1, 'rgba(255,120,20,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+    })();
     FX.flame = XC.map(function (x) {
-      var R = K.BORE / 2 - 1, g = new THREE.SphereGeometry(R, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
-      var m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uFront: { value: 0 }, uK: { value: 0 }, uTime: { value: 0 }, uR: { value: R } },
-        vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: FLAME_FS, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
-      m.scale.set(1, 0.62, 1); m.position.set(x, DECK - 1, 0); m.renderOrder = 8; m.visible = false; scene.add(m); return m;
+      var R = K.BORE / 2 - 1.2;
+      // volumen de altura 1 (de y = −1 a 0): la parte de arriba toca la culata; se estira hasta la corona del pistón
+      var side = new THREE.CylinderGeometry(R, R, 1, 48, 1, true); side.translate(0, -0.5, 0);
+      var top = new THREE.CircleGeometry(R, 48); top.rotateX(Math.PI / 2);
+      var bot = new THREE.CircleGeometry(R, 48); bot.rotateX(-Math.PI / 2); bot.translate(0, -1, 0);
+      var mat = new THREE.ShaderMaterial({ uniforms: { uFront: { value: 0 }, uK: { value: 0 }, uTime: { value: 0 }, uH: { value: 20 }, uMax: { value: R }, uR: { value: R } },
+        vertexShader: FLAME_VS, fragmentShader: FLAME_FS, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      var m = new THREE.Group();
+      [side, top, bot].forEach(function (g) { var mm = new THREE.Mesh(g, mat); mm.renderOrder = 8; m.add(mm); });
+      m.position.set(x, DECK - 0.5, 0); m.visible = false; m.material = mat; scene.add(m);
+      // chispa: destello en la punta de la bujía
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+      sp.position.set(x, DECK - 2, 0); sp.renderOrder = 9; sp.visible = false; scene.add(sp); m.userData.spark = sp;
+      return m;
     });
     function rgba(str) { var v = /rgba?\(([^)]+)\)/.exec(str); if (!v) return [1, 0.5, 0.1, 0.6]; var a = v[1].split(',').map(Number); return [a[0] / 255, a[1] / 255, a[2] / 255, a[3] == null ? 1 : a[3]]; }
     var EXIT = new THREE.Vector3(60, -200, -292);   // salida del silenciador
@@ -420,8 +444,17 @@
         // ILUSTRATIVO: chispa en la bujía (0°), el frente de llama cruza la cámara en ~22° y el fuego se apaga hacia los 70°
         var kf = al < 70 ? (al < 26 ? 1 : 1 - (al - 26) / 44) : 0;
         fire[i] = Math.max(k, kf * 0.8);
-        var fl = FX.flame[i], fu = fl.material.uniforms; fl.visible = show && kf > 0.01;
-        if (fl.visible) { fu.uFront.value = Math.min(1.15, 0.04 + al / 20); fu.uK.value = Math.min(1, kf * 1.15); fu.uTime.value = performance.now() / 1000; }
+        var fl = FX.flame[i], fu = fl.material.uniforms, spk = fl.userData.spark; fl.visible = show && kf > 0.01;
+        if (fl.visible) {
+          // alto del volumen: de la culata a la corona del pistón (baja con él mientras arde)
+          var pg = o.pis.geometry; if (!pg.boundingBox) pg.computeBoundingBox();
+          var crown = o.pis.position.y + pg.boundingBox.max.y * o.pis.scale.y, hh = Math.max(2, DECK - 0.5 - crown);
+          fl.scale.y = hh; fu.uH.value = hh; fu.uMax.value = Math.sqrt(fu.uR.value * fu.uR.value + hh * hh);
+          fu.uFront.value = Math.min(1.2, 0.02 + al / 18); fu.uK.value = Math.min(1, kf * 1.2); fu.uTime.value = performance.now() / 1000;
+        }
+        // chispa: brilla en los primeros grados y se apaga cuando la llama ya avanza
+        var ks = al < 9 ? 1 - al / 9 : 0; spk.visible = show && ks > 0.02;
+        if (spk.visible) { var ss = 10 + 22 * ks + 4 * Math.sin(performance.now() / 23); spk.scale.set(ss, ss, 1); spk.material.opacity = Math.min(1, ks * 1.4); }
         FX.lights[i].intensity = show && gfx === 'detail' ? 2.2 * k : 0;
       });
       // gas caliente: sale al abrir el escape (~180°) y recorre el colector en ~360°
@@ -757,7 +790,8 @@
     function pickable() { return meshes.filter(function (m) { return m.visible && !(xray && m.userData.shell); }); }
     function firstHit(hits) { for (var i = 0; i < hits.length; i++) { var o = hits[i].object; if (!(o.userData.shell && shellMode === 'corte' && hits[i].point.z > CLIPZ)) return hits[i]; } return null; }
     var card = R1.h('div', { class: 'map-card', hidden: '' }); host.appendChild(card);
-    var hint = R1.h('div', { class: 'map-hint' }, 'Arrastra para girar · Ctrl + rueda o pellizco para acercar · toca una pieza · doble clic para desarmarla'); host.appendChild(hint);
+    var touchUI = window.matchMedia('(pointer:coarse)').matches;
+    var hint = R1.h('div', { class: 'map-hint' }, touchUI ? 'Arrastra para girar · pellizca para acercar · toca una pieza · toca dos veces para desarmarla' : 'Arrastra para girar · Ctrl + rueda para acercar · clic en una pieza · doble clic para desarmarla'); host.appendChild(hint);
     // la cámara vuela suavemente hacia unas mallas (sin cambiar el ángulo de vista)
     function flyTo(ms, k) {
       if (!ms.length) return;
@@ -827,7 +861,17 @@
       if (!hit && xray) hit = firstHit(ray.intersectObjects(shells, false));
       if (hit) { var hp = hit.object.userData.part; showCard(hit.object.userData.sys, hp); flyTo(meshes.filter(function (m) { return m.userData.part === hp && m.visible; })); }
     });
+    // doble toque en pantallas táctiles (no todos los navegadores móviles generan dblclick)
+    var lastTap = null, dblGuard = 0;
+    renderer.domElement.addEventListener('pointerup', function (e) {
+      if (e.pointerType !== 'touch' || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) return;
+      var now = performance.now();
+      if (lastTap && now - lastTap.t < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        lastTap = null; renderer.domElement.dispatchEvent(new MouseEvent('dblclick', { clientX: e.clientX, clientY: e.clientY, bubbles: true }));
+      } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+    });
     renderer.domElement.addEventListener('dblclick', function (e) {
+      if (performance.now() - dblGuard < 450) return; dblGuard = performance.now();
       var r = renderer.domElement.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -1037,19 +1081,65 @@
     var rmArrow = null, rmGhosts = [];
     var ghostMat = new THREE.MeshBasicMaterial({ color: 0xf08a24, transparent: true, opacity: 0.22, depthWrite: false, wireframe: false });
     function ease(t) { return t * t * (3 - 2 * t); }
+    var BOLT_T = 0.4;   // parte del recorrido que ocupan los tornillos (cuando la pieza los tiene)
     function rmApply() {
-      var t = rm.t, e = rm.goingIn ? 1 - Math.pow(1 - t, 3) : ease(t);
+      var t = rm.t, tb = 1;
+      if (rm.bolts) { tb = Math.min(1, t / BOLT_T); t = Math.max(0, (t - BOLT_T) / (1 - BOLT_T)); boltsApply(tb); }
+      var e = rm.goingIn ? 1 - Math.pow(1 - t, 3) : ease(t);
       if (rm.goingIn && t < 0.06) e -= Math.sin(t / 0.06 * Math.PI) * 0.012;   // pequeño rebote al encajar
       // al empezar a salir (y al terminar de entrar) la pieza "se suelta" con un pequeño temblor
       var sh = t > 0 && t < 0.14 ? Math.sin(t * 140) * 3 * (1 - t / 0.14) : 0;
       rm.items.forEach(function (it) { it.m.position.copy(it.base).addScaledVector(it.dir, rm.dist * e + sh); });
-      rmGhosts.forEach(function (g) { g.visible = t > 0.03; });
-      if (rmArrow) rmArrow.visible = t < 0.97;
+      rmGhosts.forEach(function (g) { g.visible = rm.t > 0.03; });
+      if (rmArrow) rmArrow.visible = rm.t < 0.97;
       need = true;
     }
+    // tornillos de la pieza (solo las tapas con orden de apriete en el manual de torques: P-1, P-4 y P-6).
+    // Al quitar salen todos a la vez (el manual de torques no da orden para aflojar);
+    // al poner entran uno a uno en el ORDEN DE APRIETE del manual. Posiciones aproximadas.
+    var BOLT_OF = { 'f17-12': 'embrague', 'f17-01': 'alternador', 'f01-01': 'culata' };
+    var boltGeo = null, boltMat = null;
+    function boltsMake(k, dirW) {
+      var S = SEQ[k]; if (!S) return null;
+      if (!boltGeo) {
+        var head = new THREE.CylinderGeometry(6.5, 6.5, 5, 6); head.translate(0, 2.5, 0);
+        var shank = new THREE.CylinderGeometry(3.2, 3.2, 26, 10); shank.translate(0, -13, 0);
+        boltGeo = [head, shank];
+        boltMat = new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.85, roughness: 0.32 });
+      }
+      var par = k === 'culata' ? TG : scene;
+      var axis = dirW.clone(); if (par !== scene) axis.applyQuaternion(par.quaternion.clone().invert());
+      axis.normalize();
+      var q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+      var N = S.pernos.length;
+      var list = S.pernos.map(function (b) {
+        var g = new THREE.Group();
+        boltGeo.forEach(function (geo) { var m = new THREE.Mesh(geo, boltMat); m.castShadow = false; g.add(m); });
+        var base = new THREE.Vector3().fromArray(b.p).addScaledVector(axis, 2);
+        g.position.copy(base); g.quaternion.copy(q); g.renderOrder = 6; par.add(g);
+        var lab = numSprite(b.n); lab.scale.set(16, 16, 1); lab.visible = false; par.add(lab);
+        return { g: g, lab: lab, base: base, n: b.n };
+      });
+      return { k: k, list: list, axis: axis, q: q, N: N, par: par };
+    }
+    function boltsApply(tb) {
+      var B = rm.bolts, stag = rm.wasOut;   // al volver a poner: uno a uno en el orden de apriete
+      B.list.forEach(function (b) {
+        var u = 1 - tb, pIn;   // pIn: 1 = tornillo apretado, 0 = fuera
+        if (stag) { var st = (b.n - 1) / B.N * 0.65; pIn = Math.max(0, Math.min(1, (u - st) / 0.35)); }
+        else pIn = u;
+        var out = 1 - pIn, lift = out * 46 + (out > 0.75 ? (out - 0.75) * 260 : 0);
+        b.g.position.copy(b.base).addScaledVector(B.axis, lift);
+        b.g.quaternion.copy(B.q); b.g.rotateY(out * Math.PI * 6);   // gira como al desenroscar
+        b.g.visible = out < 0.999;
+        b.lab.visible = stag && b.g.visible && rm.t < BOLT_T + 0.02;
+        b.lab.position.copy(b.g.position).addScaledVector(B.axis, 16);
+      });
+    }
+    function boltsClear() { if (!rm || !rm.bolts) return; rm.bolts.list.forEach(function (b) { b.g.parent.remove(b.g); b.lab.parent.remove(b.lab); }); rm.bolts = null; }
     function rmState() { return rm.t <= 0.001 ? 'dentro' : (rm.t >= 0.999 ? 'fuera' : 'medio'); }
     function rmAnim(to, done) {
-      if (!rm) return; var from = rm.t, t0 = performance.now(), ms = (to < from ? 750 : 1100) * Math.abs(to - from) + 1;
+      if (!rm) return; var from = rm.t, t0 = performance.now(), ms = (to < from ? (rm.bolts ? 2600 : 750) : (rm.bolts ? 2000 : 1100)) * Math.abs(to - from) + 1;
       rm.goingIn = to < from;
       var id = rm.anim = {};
       if (R1.reduceMotion) { rm.t = to; rmApply(); rm.anim = null; rmArrived(); return; }
@@ -1083,10 +1173,10 @@
       var p = R1.part(rm.part), name = p ? p.nombre : rm.part, st = rmState();
       var tq = (p && p.torques || []).slice(0, 3);
       var gu = (window.R1_GUIAS || []).filter(function (g) { return g.piezas.indexOf(rm.part) >= 0; })[0];
-      var msg = st === 'fuera' ? '<b>La pieza está fuera.</b> Gira la vista para verla por todos lados. Para colocarla, arrástrala de vuelta a su silueta, pulsa «Poner» o haz doble clic sobre ella.'
+      var msg = st === 'fuera' ? '<b>La pieza está fuera.</b> Gira la vista para verla por todos lados. Para colocarla, arrástrala de vuelta a su silueta, pulsa «Poner» o ' + (touchUI ? 'tócala dos veces.' : 'haz doble clic sobre ella.')
         : (rm.placed ? '<b>✓ Colocada en su sitio.</b> Puedes volver a quitarla o cerrar.'
-        : '<b>Arrastra la pieza</b> con el ratón (o el dedo) siguiendo la flecha naranja, o pulsa «Quitar».');
-      rmPanel.innerHTML = '<h3>' + R1.esc(name) + '</h3>' +
+        : '<b>Arrastra la pieza</b> con ' + (touchUI ? 'el dedo' : 'el ratón') + ' siguiendo la flecha naranja, o pulsa «Quitar».');
+      rmPanel.innerHTML = '<h2 class="rm-h">' + R1.esc(name) + '</h2>' +
         '<ol class="rm-steps"><li>Quitar</li><li>Fuera</li><li>Poner</li></ol>' +
         '<p class="rm-msg">' + msg + '</p>' +
         '<div class="bar" style="margin:0 0 6px"><button class="btn primary sm" type="button" data-r="go">' + (st === 'fuera' ? '◀ Poner' : 'Quitar ▶') + '</button>' +
@@ -1094,22 +1184,29 @@
         '<input type="range" min="0" max="1" step="0.01" value="' + rm.t + '" aria-label="Cuánto ha salido la pieza" style="width:100%">' +
         (tq.length ? '<details class="rm-tq"' + (st === 'fuera' ? ' open' : '') + '><summary>Al poner, apretar (manual de torques)</summary><ul class="small">' + tq.map(function (q) {
           return '<li>' + R1.esc(q.tornillo) + ': <b>' + R1.esc(q.valor) + '</b>' + (q.pag ? ' (pág. ' + R1.esc(q.pag) + ')' : '') + '</li>'; }).join('') + '</ul></details>' : '') +
+        (rm.bolts ? (function () { var S = SEQ[rm.bolts.k]; return '<details class="rm-tq"' + (st === 'fuera' ? ' open' : '') + '><summary>Tornillos: ' + S.pernos.length + ' · al poner, en el orden de apriete</summary>' +
+          '<p class="small" style="margin:4px 0">Al volver a poner la pieza, los tornillos entran numerados en el orden del manual. Después se aprietan por pasos:</p><ol class="small">' +
+          S.pasos.map(function (x) { return '<li>' + R1.esc(x) + '</li>'; }).join('') + '</ol>' + (S.extra ? '<p class="small" style="margin:2px 0">' + R1.esc(S.extra) + '</p>' : '') +
+          '<p class="small" style="margin:2px 0">Fuente: ' + R1.esc(S.fuente) + '. Posiciones aproximadas; al quitar, el manual de torques no da orden para aflojar.</p>' +
+          '<button class="btn sm" type="button" data-r="seq">Practicar el orden de apriete</button></details>'; })() : '') +
         (gu ? '<p class="small" style="margin:4px 0"><button class="btn sm" type="button" data-r="guia">Guía paso a paso: ' + R1.esc(gu.titulo) + '</button></p>' : '') +
         '<p class="small rm-note">Movimiento ilustrativo: la dirección de salida no es la del manual. Qué hay que quitar antes y en qué orden: manual de servicio.</p>';
       rmPanel.querySelector('[data-r="go"]').onclick = function () { rmAnim(rmState() === 'fuera' ? 0 : 1); };
       rmPanel.querySelector('[data-r="x"]').onclick = rmClose;
       rmPanel.querySelector('input[type=range]').oninput = function () { rm.anim = null; rm.t = +this.value; rmApply(); rmSync(); };
       rmPanel.querySelector('input[type=range]').onchange = function () { if (rm.t >= 0.999 || rm.t <= 0.001) rmArrived(); };
+      var qb = rmPanel.querySelector('[data-r="seq"]'); if (qb) { var kk = rm.bolts.k; qb.onclick = function () { rmClose(); seqOpen(kk); }; }
       var gb = rmPanel.querySelector('[data-r="guia"]');
       if (gb) gb.onclick = function () { rmClose(); R1.showSection('mant'); setTimeout(function () { var d = R1.$('details.guide[data-guide="' + gu.id + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }, 120); };
       rmSync();
     }
     function rmClose() {
       if (!rm) return;
-      rm.anim = null; rm.t = 0; rmApply();
+      rm.anim = null; rm.t = 0; rm.wasOut = false; rmApply(); boltsClear();
       if (rmArrow) { scene.remove(rmArrow); rmArrow = null; }
       rmGhosts.forEach(function (g) { g.parent.remove(g); }); rmGhosts = [];
       if (rm.wasPlaying) R1.clock.playing = true;
+      if (rm.off) R1.map3d.offset(0, 0);
       controls.enabled = true; renderer.domElement.style.cursor = '';
       rm = null; rmPanel.hidden = true; hiParts = null; paint();
     }
@@ -1133,6 +1230,7 @@
         return { m: m, base: m.position.clone(), dir: ld };
       });
       rm = { part: part, sys: sys, items: items, dist: dist, t: 0, c: c, wdir: dir, wasPlaying: wasPlaying, wasOut: false, placed: false };
+      if (BOLT_OF[part]) { rm.bolts = boltsMake(BOLT_OF[part], dir); if (rm.bolts) boltsApply(0); }
       // resaltar la pieza y volver transparente lo demás
       card.hidden = true; hiSys = null; hiParts = {}; hiParts[part] = 1; paint();
       meshes.forEach(function (m) {
@@ -1156,6 +1254,8 @@
       var dd = Math.min(controls.maxDistance, Math.max(controls.minDistance, (rr * 1.5 + 150) * Math.max(1, 1.2 / camera.aspect)));
       R1.map3d.view(cc.clone().add(cd.multiplyScalar(dd)).toArray(), cc.toArray());
       rmPanel.hidden = false; rmDraw();
+      // teléfono: el panel tapa la parte de abajo, así que la imagen se corre hacia arriba
+      if (host.clientWidth < 600) { var ph = rmPanel.offsetHeight + 12; rm.off = true; R1.map3d.offset(0, Math.min(0.3, ph / host.clientHeight / 2)); }
       // doble clic = desarmar: la pieza sale una sola vez y se queda fuera
       setTimeout(function () { if (rm && rm.part === part && rm.t === 0 && !rm.anim) rmAnim(1); }, 450);
       return true;
@@ -1258,7 +1358,7 @@
     function applyTilt() {
       meshes.forEach(function (m) { var u = m.userData; if (u.tilted) return; u.tilted = true; if (m.parent === scene && tiltable(u)) TG.add(m); });
       P.cams.forEach(function (g) { if (g.parent !== TG) TG.add(g); });
-      FX.lights.forEach(function (l) { TG.add(l); }); (FX.gas3 || []).forEach(function (g) { TG.add(g); }); (FX.flame || []).forEach(function (g) { TG.add(g); });
+      FX.lights.forEach(function (l) { TG.add(l); }); (FX.gas3 || []).forEach(function (g) { TG.add(g); }); (FX.flame || []).forEach(function (g) { TG.add(g); if (g.userData.spark) TG.add(g.userData.spark); });
       // radiador y ventiladores en su forma detallada: misma posición adelantada (las mallas ya estaban colocadas)
     }
     P.applyTilt = applyTilt;

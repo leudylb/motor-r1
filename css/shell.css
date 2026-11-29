@@ -140,3 +140,34 @@ dialog.cmdk::backdrop{background:rgba(10,14,22,.45);backdrop-filter:blur(3px)}
 .rm-card details.rm-tq ul{margin:4px 0 0;padding-left:18px}
 /* implosión: aviso de la etapa que se está armando */
 .impl-toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:5;background:var(--glass,var(--panel));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;box-shadow:var(--shadow-2,0 4px 16px rgba(0,0,0,.15));white-space:nowrap;pointer-events:none}
+
+/* recorrido guiado: dial del ciclo de 4 tiempos y válvulas */
+.cine-vis{display:flex;gap:12px;align-items:center;margin:2px 0 6px}
+.cine-dial{width:92px;height:92px;flex:none}
+.cine-dial .cd-arc{fill:none;stroke-width:10;stroke-linecap:round;opacity:.35;transition:opacity .2s}
+.cine-dial .cd-arc.on{opacity:1;stroke-width:13}
+.cine-dial .cd-in{fill:var(--panel);stroke:var(--line-soft,var(--line))}
+.cine-dial .cd-lbl{font-size:11px;font-weight:700;fill:var(--ink,currentColor)}
+.cine-dial .cd-deg{font-size:10px;fill:var(--muted,currentColor)}
+.cine-dial .cd-needle{stroke:var(--ink,currentColor);stroke-width:2.5;stroke-linecap:round}
+.cine-dial .cd-hub{fill:var(--ink,currentColor)}
+.cine-side{flex:1;min-width:0}
+.cine-side h2{margin:0 0 6px}
+.cine-valves{display:grid;gap:4px;font-size:12px}
+.cine-valves span{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:6px}
+.cine-valves i{display:block;height:6px;border-radius:3px;width:0;background:var(--c-intake);transition:width .08s linear}
+.cine-valves span + span i{background:var(--c-exh)}
+@media (max-width:600px){.cine-dial{width:70px;height:70px}.cine-valves span{grid-template-columns:64px 1fr}}
+
+/* quitar y poner en el teléfono: panel compacto abajo para que se vea la pieza */
+.map3d:has(.rm-card:not([hidden])) .map-hint{display:none}
+@media (max-width:600px){
+  .rm-card{bottom:8px;max-height:48%;padding:8px 10px}
+  .rm-card h3{font-size:15px;margin:0 0 4px}
+  .rm-card .rm-msg,.rm-card .rm-note{display:none}
+  .rm-steps{margin:0 0 6px}
+  .rm-steps li{padding:3px 2px}
+  .rm-card .bar{margin:0 0 4px !important}
+}
+.rm-card .rm-h{margin:0 0 4px;font-family:var(--display);font-size:18px;line-height:1.2}
+@media (max-width:600px){.rm-card .rm-h{font-size:15px}}

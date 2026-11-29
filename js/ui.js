@@ -29,6 +29,8 @@
   }
   if (reduce) ind.style.transition = 'none';
   window.addEventListener('resize', moveInd);
+  // si cambia el ancho de alguna pestaña (iconos, fuentes, nombres cortos) el indicador se recoloca
+  if (window.ResizeObserver) { var roInd = new ResizeObserver(function () { moveInd(); }); $$('.tab', track).forEach(function (t) { roInd.observe(t); }); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveInd);
 
   // ---------- tema: automático → claro → oscuro
