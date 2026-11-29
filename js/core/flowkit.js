@@ -21,13 +21,22 @@
     var tex = new THREE.CanvasTexture(liqTex); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
     var gap = opt.gap || 40; tex.repeat.set(Math.max(1, len / gap), 1); tex.needsUpdate = true;
     var segs = Math.max(8, Math.round(len / 6)), rad = 8;
-    var geo = new THREE.TubeGeometry(c, segs, opt.r || 3, rad, false);
+    var geo = new THREE.TubeGeometry(c, segs, opt.r || 3, rad, !!opt.closed);
+    if (opt.grow) {   // radio variable a lo largo (p. ej. un penacho de humo que se ensancha)
+      var pa = geo.attributes.position, ctr = new THREE.Vector3(), pv = new THREE.Vector3();
+      for (var gi = 0; gi <= segs; gi++) {
+        c.getPointAt(Math.min(1, gi / segs), ctr); var sc = opt.grow(gi / segs);
+        for (var gj = 0; gj <= rad; gj++) { var gk = gi * (rad + 1) + gj; pv.fromBufferAttribute(pa, gk).sub(ctr).multiplyScalar(sc).add(ctr); pa.setXYZ(gk, pv.x, pv.y, pv.z); }
+      }
+      pa.needsUpdate = true; geo.computeBoundingSphere();
+    }
     var colored = !!opt.col, cols = null;
     if (colored) { cols = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); }
     var base = new THREE.Color(colored ? 0xffffff : opt.color);
-    var mat = new THREE.MeshStandardMaterial({ color: base, map: tex, vertexColors: colored, emissive: colored ? 0x000000 : base.clone(), emissiveIntensity: 0.28,
-      roughness: 0.25, metalness: 0.05, transparent: true, opacity: opt.op || 0.9, depthWrite: false });
-    var mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 2;
+    var mat = opt.unlit ? new THREE.MeshBasicMaterial({ color: base, map: tex, vertexColors: colored, transparent: true, opacity: opt.op || 0.9, depthWrite: false, depthTest: !opt.noDepth, toneMapped: false })
+      : new THREE.MeshStandardMaterial({ color: base, map: tex, vertexColors: colored, emissive: colored ? 0x000000 : base.clone(), emissiveIntensity: 0.28,
+      roughness: 0.25, metalness: 0.05, transparent: true, opacity: opt.op || 0.9, depthWrite: false, depthTest: !opt.noDepth });
+    var mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = opt.order || 2;
     var tc = new THREE.Color(), op = opt.op || 0.9;
     return {
       mesh: mesh,
@@ -44,6 +53,12 @@
           geo.attributes.color.needsUpdate = true;
         }
       },
+      // dibuja solo el tramo entre u0 y u1 (0…1): un «golpe» de fluido que avanza
+      range: function (u0, u1) {
+        var a = Math.max(0, Math.floor(Math.min(u0, u1) * segs)), b = Math.min(segs, Math.ceil(Math.max(u0, u1) * segs));
+        geo.setDrawRange(a * rad * 6, Math.max(0, b - a) * rad * 6);
+      },
+      mat: mat,
       dispose: function () { geo.dispose(); mat.dispose(); tex.dispose(); }
     };
   };

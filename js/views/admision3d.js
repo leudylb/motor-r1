@@ -62,11 +62,36 @@
       var yMotor = H.mesh(S, H.geo(new THREE.BoxGeometry(30, 30, 40)), M.dark, 'f11-10', [3]); yMotor.position.set(185, 392, ZI);
       var bar = H.mesh(S, H.cylX(3, 360), M.steel, 'f11-10', [3]); bar.position.set(0, 392, ZI - 30);
       var cone = function (h, r) { var g = new THREE.ConeGeometry(r, h, 18, 1, true); g.translate(0, -h / 2, 0); return H.geo(g); };
-      var MIST = H.geo(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x58b56a).convertSRGBToLinear(), transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+      var FUEL = new THREE.Color(0x58b56a).convertSRGBToLinear();
+      var DOT = H.geo(new THREE.PointsMaterial({ color: FUEL, size: 4.6, sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false }));
+      // chorro de gasolina pulverizada: gotitas finas que salen de la punta en abanico + nube que se abre (dibujo ilustrativo)
+      function spray(pos, rotX, L, ang) {
+        var g = new THREE.Group(); g.position.copy(pos); g.rotation.x = rotX; S.add(g);
+        var N = 160, dirs = [], ph = [], arr = new Float32Array(N * 3);
+        for (var k = 0; k < N; k++) {
+          var a = Math.random() * Math.PI * 2, t = ang * Math.sqrt(Math.random());
+          dirs.push(new THREE.Vector3(Math.sin(t) * Math.cos(a), -Math.cos(t), Math.sin(t) * Math.sin(a))); ph.push(Math.random());
+        }
+        var pg = H.geo(new THREE.BufferGeometry()); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+        var pts = new THREE.Points(pg, DOT); pts.renderOrder = 3; pts.frustumCulled = false; g.add(pts);
+        var mm = H.geo(new THREE.MeshBasicMaterial({ color: FUEL, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }));
+        var cn = new THREE.Mesh(cone(L, L * Math.tan(ang)), mm); cn.renderOrder = 2; g.add(cn);
+        return {
+          set: function (vis, prog) {
+            g.visible = vis; if (!vis) return;
+            for (var k = 0; k < N; k++) {
+              var f = (prog * 3 + ph[k]) % 1, d = f * L, w = 1 + f * 0.25;
+              arr[k * 3] = dirs[k].x * d * w; arr[k * 3 + 1] = dirs[k].y * d; arr[k * 3 + 2] = dirs[k].z * d * w;
+            }
+            pg.attributes.position.needsUpdate = true;
+            var grow = Math.min(1, prog * 4); cn.scale.set(grow, grow, grow); mm.opacity = 0.32 * (1 - Math.max(0, prog - 0.75) * 4);
+          }
+        };
+      }
       var inj2 = [], spray2 = [];
       PX.forEach(function (x) {
         var j = H.mesh(S, H.geo(new THREE.CylinderGeometry(6, 6, 30, 12)), M.dark, 'f11-28', [4]); j.position.set(x, 452, ZI); inj2.push(j);
-        var c = new THREE.Mesh(cone(40, 14), MIST); c.position.set(x, 436, ZI); S.add(c); spray2.push(c);
+        spray2.push(spray(new THREE.Vector3(x, 437, ZI), 0, 75, 0.32));
       });
       // cuerpos de aceleración con mariposa, TPS e inyectores primarios
       var flaps = [], spray1 = [];
@@ -74,7 +99,7 @@
         H.see(H.mesh(S, H.geo(new THREE.CylinderGeometry(22, 22, 52, 24, 1, true)), M.alu, 'f12-01', [5]), 0.45).position.set(x, 300, ZI);
         var f = H.mesh(S, H.geo(new THREE.CylinderGeometry(20, 20, 2, 24)), M.steel, 'f12-01', [5]); f.position.set(x, 305, ZI); flaps.push(f);
         var j = H.mesh(S, H.geo(new THREE.CylinderGeometry(5, 5, 32, 12)), M.dark, 'f12-19', [6]); j.position.set(x + 10, 290, ZI - 30); j.rotation.x = -0.6;
-        var c = new THREE.Mesh(cone(30, 11), MIST); c.position.set(x + 10, 278, ZI - 20); c.rotation.x = -0.6 + Math.PI * 0.18; S.add(c); spray1.push(c);
+        spray1.push(spray(new THREE.Vector3(x + 10, 290 - 16 * Math.cos(0.6), ZI - 30 + 16 * Math.sin(0.6)), -0.6, 60, 0.3));
       });
       H.mesh(S, H.cylX(4, 330), M.steel, 'f12-01', [5]).position.set(0, 305, ZI);
       var tps = H.mesh(S, H.geo(new THREE.BoxGeometry(18, 30, 30)), M.black, 'f12-22', [5]); tps.position.set(-176, 305, ZI);
@@ -122,8 +147,8 @@
           tops.forEach(function (t) { t.position.y = 380 + lift * 40; });
           flaps.forEach(function (f) { f.rotation.x = Math.PI / 2 - st.thr * Math.PI * 0.45; });
           var on1 = st.thr > 0.02;
-          spray1.forEach(function (c, i) { var loc = K.local(phi, i + 1); c.visible = on1 && loc > 300 && loc < 560; });
-          spray2.forEach(function (c, i) { var loc = K.local(phi, i + 1); c.visible = st.inj2 && loc > 300 && loc < 560; });
+          spray1.forEach(function (c, i) { var loc = K.local(phi, i + 1); c.set(on1 && loc > 300 && loc < 560, (loc - 300) / 260); });
+          spray2.forEach(function (c, i) { var loc = K.local(phi, i + 1); c.set(st.inj2 && loc > 300 && loc < 560, (loc - 300) / 260); });
           valves.forEach(function (v) { var loc = K.local(phi, v.c), l = loc > 345 && loc < 575 ? Math.sin((loc - 345) / 230 * Math.PI) : 0; v.g.position.y = 232 - l * 9; });
         }
       };
