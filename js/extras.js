@@ -59,9 +59,19 @@
       try { if (v != null) { var o = +localStorage.getItem(k) || 0; if (v > o) localStorage.setItem(k, v); } return +localStorage.getItem(k) || 0; } catch (e) { return 0; }
     }
     function shuffle(a) { a = a.slice(); for (var j = a.length - 1; j > 0; j--) { var r = Math.floor(Math.random() * (j + 1)), t = a[j]; a[j] = a[r]; a[r] = t; } return a; }
+    // repaso por sistemas (según la pieza de cada pregunta) y fallos guardados en este navegador
+    function sysOf(q) { var p = q.parts && q.parts[0] && R1.part(q.parts[0]); return p ? p.sistema : 'otros'; }
+    var BY = {}; ALL.forEach(function (q) { var k = sysOf(q); (BY[k] = BY[k] || []).push(q); });
+    function savedFails(v) {
+      try { if (v) localStorage.setItem('r1.quizFails', JSON.stringify(v)); return JSON.parse(localStorage.getItem('r1.quizFails') || '[]'); } catch (e) { return v || []; }
+    }
+    function markFail(q, wrong) { var f = savedFails().filter(function (t) { return t !== q.q; }); if (wrong) f.push(q.q); savedFails(f); }
+    function modeName(m) { return m === 'rapido' ? 'modo rápido' : m === 'todas' ? 'modo completo' : m === 'fallos' ? 'repaso de fallos' : 'repaso: ' + (R1.SYS[m.slice(4)] || m.slice(4)).toLowerCase(); }
     function start(m) {
       mode = m; i = 0; score = 0; fails = [];
-      var pool = shuffle(ALL); qs = (m === 'rapido' ? pool.slice(0, 10) : pool).map(function (q) {
+      var src = m === 'fallos' ? ALL.filter(function (q) { return savedFails().indexOf(q.q) >= 0; }) : m.indexOf('sys:') === 0 ? (BY[m.slice(4)] || []) : ALL;
+      if (!src.length) { intro(); return; }
+      var pool = shuffle(src); qs = (m === 'rapido' ? pool.slice(0, 10) : pool).map(function (q) {
         var order = shuffle(q.opts.map(function (o, k) { return k; }));
         return { q: q, opts: order.map(function (k) { return q.opts[k]; }), ok: order.indexOf(q.ok) };
       });
@@ -71,7 +81,11 @@
       host.innerHTML = '<div class="card"><h2 style="font-family:var(--display);margin:0 0 6px">Quiz del motor</h2>' +
         '<p class="small" style="margin:0 0 10px">' + ALL.length + ' preguntas con respuesta comprobable en las fuentes. Las preguntas y las opciones salen en orden aleatorio cada vez.</p>' +
         '<div class="quiz-modes"><button class="btn primary" type="button" data-m="rapido">Rápido: 10 preguntas<small>récord ' + best('rapido') + ' / 10</small></button>' +
-        '<button class="btn" type="button" data-m="todas">Completo: ' + ALL.length + ' preguntas<small>récord ' + best('todas') + ' / ' + ALL.length + '</small></button></div></div>';
+        '<button class="btn" type="button" data-m="todas">Completo: ' + ALL.length + ' preguntas<small>récord ' + best('todas') + ' / ' + ALL.length + '</small></button>' +
+        (function () { var n = savedFails().filter(function (t) { return ALL.some(function (q) { return q.q === t; }); }).length; return n ? '<button class="btn" type="button" data-m="fallos">Repetir mis fallos<small>' + n + ' pregunta' + (n > 1 ? 's' : '') + ' pendiente' + (n > 1 ? 's' : '') + '</small></button>' : ''; })() + '</div>' +
+        '<h3 style="margin:14px 0 6px">Repaso por sistema</h3><p class="small" style="margin:0 0 8px">Solo preguntas de una parte del motor. Los fallos se guardan en este navegador para repetirlos.</p>' +
+        '<div class="chips quiz-sys">' + Object.keys(BY).filter(function (k) { return BY[k].length >= 2 && k !== 'otros'; }).sort(function (a, b) { return BY[b].length - BY[a].length; }).map(function (k) {
+          return '<button class="chip" type="button" data-m="sys:' + k + '"><span class="sw" style="background:var(--sys-' + k + ')"></span>' + R1.esc(R1.SYS[k] || k) + ' (' + BY[k].length + ')</button>'; }).join('') + '</div></div>';
       R1.$$('[data-m]', host).forEach(function (b) { b.addEventListener('click', function () { start(b.getAttribute('data-m')); }); });
     }
     function render() {
@@ -87,7 +101,7 @@
       }
       var e = qs[i], q = e.q; answered = false;
       host.innerHTML = '<div class="card"><div class="quiz-prog" aria-hidden="true"><i style="width:' + (i / qs.length * 100).toFixed(1) + '%"></i></div>' +
-        '<p class="tour-step">Pregunta ' + (i + 1) + ' de ' + qs.length + ' · aciertos: ' + score + ' · ' + (mode === 'rapido' ? 'modo rápido' : 'modo completo') + ' <button class="linklike" type="button" data-modes>cambiar de modo</button></p><div class="quiz-body"><div class="quiz-main"><p class="quiz-q">' + R1.esc(q.q) + '</p><div class="quiz-opts" role="group" aria-label="Opciones"></div></div><figure class="quiz-fig" hidden><img alt="" width="320" height="200"><figcaption></figcaption></figure></div><div id="qExp" aria-live="polite"></div></div>';
+        '<p class="tour-step">Pregunta ' + (i + 1) + ' de ' + qs.length + ' · aciertos: ' + score + ' · ' + modeName(mode) + ' <button class="linklike" type="button" data-modes>otros modos y repaso por sistema</button></p><div class="quiz-body"><div class="quiz-main"><p class="quiz-q">' + R1.esc(q.q) + '</p><div class="quiz-opts" role="group" aria-label="Opciones"></div></div><figure class="quiz-fig" hidden><img alt="" width="320" height="200"><figcaption></figcaption></figure></div><div id="qExp" aria-live="polite"></div></div>';
       host.querySelector('[data-modes]').onclick = intro;
       // imagen 3D de la pieza (foto del mapa 3D); el nombre se muestra al responder para no dar pistas
       var fig = host.querySelector('.quiz-fig'), drawn = (q.parts || []).filter(function (id) { return R1.map3d && R1.map3d.has(id); });
@@ -101,6 +115,7 @@
         b.addEventListener('click', function () {
           if (answered) return; answered = true;
           if (k === e.ok) score++; else fails.push(q);
+          markFail(q, k !== e.ok);
           box.querySelectorAll('button').forEach(function (x, j) { x.classList.toggle('ok', j === e.ok); x.classList.toggle('ko', j === k && k !== e.ok); x.disabled = j !== e.ok && j !== k; });
           host.querySelector('#qExp').innerHTML = '<p style="margin:10px 0 4px"><b>' + (k === e.ok ? 'Correcto.' : 'No exactamente.') + '</b> ' + R1.esc(q.exp) + '</p>' +
             '<p class="src">' + (q.fuente && q.fuente.length ? 'Fuente: ' + R1.srcLine(q.fuente) : 'Principio general de los motores de 4 tiempos.') + '</p>' +

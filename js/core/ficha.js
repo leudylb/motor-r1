@@ -44,6 +44,8 @@
     h.push('<h2>' + R1.esc(p.nombre) + '</h2>');
     h.push('<p class="cat">Catálogo de piezas 2015 · <b>fig. ' + p.figura + '</b> (' + R1.esc(p.figuraTitulo) + ') · ref. <b>' + R1.esc(p.ref) + '</b> · pág. ' + p.paginaCatalogo + '<br>' +
       'Nombre en el catálogo: <i>' + R1.esc(p.nombreCatalogo) + '</i></p>');
+    var in3d = !!(R1.map3d && R1.map3d.has(id));
+    if (in3d && R1.map3d.snapshot) h.push('<figure class="ficha-fig" hidden><img alt="" width="300" height="170"><figcaption>La pieza en el mapa 3D</figcaption></figure>');
     var acts = [];
     if (R1.map3d && R1.map3d.has(id)) acts.push('<button class="btn sm primary" type="button" data-go3d>Ver en el 3D</button>');
     (R1.viewsFor ? R1.viewsFor(id) : []).forEach(function (k) { acts.push('<button class="btn sm" type="button" data-gov="' + k + '">Corte: ' + R1.esc(window.R1_VIEWS[k].titulo.replace(/^\d+\s*·\s*/, '')) + '</button>'); });
@@ -91,6 +93,9 @@
       h.push('<h3>Notas</h3><ul class="small" style="padding-left:18px;margin:0">' + notas.map(function (n) { return '<li>' + R1.esc(n) + '</li>'; }).join('') + '</ul>');
     }
     box.innerHTML = h.join('');
+    // imagen 3D de la pieza (foto del mapa 3D, resaltada); se hace después de pintar la ficha para no retrasarla
+    var fig = box.querySelector('.ficha-fig');
+    if (fig) setTimeout(function () { if (!fig.isConnected) return; var url = R1.map3d.snapshot([id], 300, 170); if (url) { var im = fig.querySelector('img'); im.src = url; im.alt = 'Imagen 3D: ' + p.nombre; fig.hidden = false; } }, 30);
     if (R1.glossify) R1.glossify(box, 10);
     var g3 = box.querySelector('[data-go3d]'); if (g3) g3.addEventListener('click', function () { R1.goTo3D(id); });
     R1.$$('[data-gov]', box).forEach(function (b) { b.addEventListener('click', function () { R1.goToView(b.getAttribute('data-gov'), id); }); });

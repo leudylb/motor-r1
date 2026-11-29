@@ -325,3 +325,9 @@ kbd{display:inline-block;min-width:26px;text-align:center;padding:3px 8px;border
 .diag-c{margin:4px 0 6px;padding-left:22px}
 .diag-c li{margin:0 0 4px}
 .av-all summary{cursor:pointer;font-weight:600;margin:4px 0}
+
+/* ---- ficha: imagen 3D de la pieza */
+.ficha-fig{margin:6px 0 10px;border:1px solid var(--line-soft);border-radius:var(--r-md);background:radial-gradient(ellipse at 50% 40%,var(--accent-soft),transparent 75%);padding:4px;text-align:center}
+.ficha-fig img{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}
+.ficha-fig figcaption{font-size:12px;color:var(--muted)}
+@media print{.ficha-fig{border:0;background:none}}
