@@ -12,27 +12,73 @@
   function ensureAudio() {
     if (ac) return true;
     var Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return false;
+    // iPhone: que el sonido salga aunque el interruptor de silencio esté puesto (Safari 17 o posterior)
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* no disponible */ }
     ac = new Ctx();
-    master = ac.createGain(); master.gain.value = 0.5;
-    var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
-    master.connect(lp); lp.connect(ac.destination);
+    // cadena: explosiones → saturación suave → compresor → filtro → salida, con un eco corto de «sala»
+    master = ac.createGain(); master.gain.value = 0.55;
+    var sat = ac.createWaveShaper(), curve = new Float32Array(1024);
+    for (var i = 0; i < 1024; i++) { var x = i / 511.5 - 1; curve[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); }
+    sat.curve = curve;
+    var comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.12;
+    var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9500;
+    var dly = ac.createDelay(0.2), fb = ac.createGain(), wet = ac.createGain(); dly.delayTime.value = 0.045; fb.gain.value = 0.28; wet.gain.value = 0.22;
+    master.connect(sat); sat.connect(comp); comp.connect(lp); lp.connect(ac.destination);
+    lp.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(ac.destination);
+    // timbre metálico: dos resonancias de tubo (filtros peine con realimentación), como un escape de titanio que «canta»
+    metal = ac.createGain(); metal.gain.value = 1; metal.connect(master);
+    [[1 / 1180, 0.74], [1 / 1730, 0.62], [1 / 640, 0.55]].forEach(function (c) {
+      var d = ac.createDelay(0.01), f = ac.createGain(), damp = ac.createBiquadFilter(), o = ac.createGain();
+      d.delayTime.value = c[0]; f.gain.value = c[1]; damp.type = 'lowpass'; damp.frequency.value = 7000; o.gain.value = 0.32;
+      metal.connect(d); d.connect(damp); damp.connect(f); f.connect(d); d.connect(o); o.connect(master);
+    });
     return true;
   }
+  var metal = null;
   var noiseBuf = null;
-  function pulse(t, strength) {
-    // una explosión: golpe grave + ruido corto
-    var o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'triangle'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.05);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9 * strength, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.08);
-    if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.05, ac.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); }
-    var n = ac.createBufferSource(), ng = ac.createGain(); n.buffer = noiseBuf; ng.gain.value = 0.35 * strength;
-    n.connect(ng); ng.connect(master); n.start(t);
+  function noise() {
+    if (!noiseBuf) { noiseBuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.4), ac.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    var n = ac.createBufferSource(); n.buffer = noiseBuf; n.playbackRate.value = 0.9 + Math.random() * 0.2; return n;
+  }
+  function env(g, t, peak, att, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + att + dec); }
+  // una explosión (SINTETIZADA, ilustrativa): golpe grave de la combustión, chasquido de la llama y retumbo del escape.
+  // cyl (1-4) varía un poco el tono y coloca el sonido de izquierda a derecha, como los cilindros vistos de frente.
+  function pulse(t, strength, cyl, lite) {   // lite: a muchas rpm se omiten los detalles finos para no saturar el navegador
+    var s = strength || 0.7, v = cyl ? [0, -0.04, 0.03, -0.02, 0.05][cyl] : (Math.random() - 0.5) * 0.08;
+    var out = ac.createGain(); out.gain.value = 1;
+    if (ac.createStereoPanner) { var pan = ac.createStereoPanner(); pan.pan.value = cyl ? [0, -0.45, -0.15, 0.15, 0.45][cyl] : 0; out.connect(pan); pan.connect(master); } else out.connect(master);
+    // 1) golpe grave: la presión de la combustión empuja el pistón
+    var o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(92 * (1 + v), t); o.frequency.exponentialRampToValueAtTime(38, t + 0.11);
+    env(g, t, 1.0 * s, 0.003, 0.14); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.2);
+    // 2) chasquido: el frente de llama, ruido agudo muy corto
+    var n1 = noise(), b1 = ac.createBiquadFilter(), g1 = ac.createGain(); b1.type = 'bandpass'; b1.frequency.value = 2400 * (1 + v); b1.Q.value = 0.9;
+    env(g1, t, 0.55 * s, 0.001, 0.03); n1.connect(b1); b1.connect(g1); g1.connect(out); n1.start(t); n1.stop(t + 0.06);
+    // 3) retumbo del escape: el pulso de gas recorre el colector (resonancia grave con un poco de retraso); pasa también por las resonancias de tubo
+    var n2 = noise(), b2 = ac.createBiquadFilter(), g2 = ac.createGain(), t2 = t + 0.012; b2.type = 'bandpass'; b2.frequency.value = 230 * (1 + v); b2.Q.value = 2.2;
+    env(g2, t2, 1.2 * s, 0.006, 0.22); n2.connect(b2); b2.connect(g2); g2.connect(out); n2.start(t2); n2.stop(t2 + 0.3);
+    // aspereza metálica del escape: diente de sierra saturado y filtrado en medios-agudos
+    var o3 = ac.createOscillator(), g3 = ac.createGain(); o3.type = 'sawtooth'; o3.frequency.setValueAtTime(116 * (1 + v), t2); o3.frequency.exponentialRampToValueAtTime(74, t2 + 0.14);
+    var bp3 = ac.createBiquadFilter(); bp3.type = 'bandpass'; bp3.frequency.value = 950 * (1 + v); bp3.Q.value = 2.5;
+    env(g3, t2, 0.42 * s, 0.004, 0.15); o3.connect(bp3); bp3.connect(g3); g3.connect(out); if (metal) g3.connect(metal); o3.start(t2); o3.stop(t2 + 0.22);
+    var n4 = noise(), b4 = ac.createBiquadFilter(), g4 = ac.createGain(); b4.type = 'highpass'; b4.frequency.value = 1800;
+    env(g4, t2, 0.3 * s, 0.002, 0.07); n4.connect(b4); b4.connect(g4); if (metal) g4.connect(metal); else g4.connect(out); n4.start(t2); n4.stop(t2 + 0.1);
+    if (lite) return;
+    // 4) «clinc» metálico: parciales inarmónicos que suenan y se apagan rápido, como piezas de acero que vibran
+    [1, 2.32, 4.25, 6.63].forEach(function (r, k) {
+      var om = ac.createOscillator(), gm = ac.createGain(); om.type = 'sine'; om.frequency.value = 780 * r * (1 + v);
+      env(gm, t, (0.16 / (k + 1)) * s, 0.001, 0.12 - k * 0.02); om.connect(gm); gm.connect(out); om.start(t); om.stop(t + 0.16);
+    });
+    // 5) tictac de la distribución: dos golpecitos agudos de las levas y las válvulas
+    [0.034, 0.061].forEach(function (dt, k) {
+      var nt = noise(), ht = ac.createBiquadFilter(), gt = ac.createGain(), tt = t + dt + v * 0.01; ht.type = 'bandpass'; ht.frequency.value = 6200 + k * 1400; ht.Q.value = 6;
+      env(gt, tt, 0.22 * s, 0.0008, 0.012); nt.connect(ht); ht.connect(gt); gt.connect(out); nt.start(tt); nt.stop(tt + 0.03);
+    });
   }
   function schedule() {
     var gaps = mode === 'cross' ? CROSS : FLAT, degPerSec = rpm / 60 * 360;
     while (nextT < ac.currentTime + 0.12) {
-      pulse(nextT, 0.8);
+      pulse(nextT, 0.8, mode === 'cross' ? K.ORDER[idx % 4] : [1, 2, 4, 3][idx % 4], rpm > 4500);
       nextT += gaps[idx % 4] / degPerSec; idx++;
     }
   }
@@ -44,10 +90,10 @@
     return true;
   }
   // una explosión suelta, para sincronizar el sonido con el mapa 3D (mismo sonido sintetizado)
-  R1.enginePulse = function (strength) {
+  R1.enginePulse = function (strength, cyl) {
     if (!ensureAudio()) return false;
     if (ac.state === 'suspended') ac.resume();
-    pulse(ac.currentTime + 0.01, strength || 0.7); return true;
+    pulse(ac.currentTime + 0.01, strength || 0.7, cyl); return true;
   };
   R1.stopAudio = function () { playing = false; if (timer) clearInterval(timer); timer = null; var b = document.getElementById('sndBtn'); if (b) { b.textContent = '▶ Escuchar (sonido sintetizado)'; b.setAttribute('aria-pressed', 'false'); } };
 

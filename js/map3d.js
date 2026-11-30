@@ -17,14 +17,15 @@
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setClearColor(0x000000, 0); }
     catch (e) { host.innerHTML = '<p class="small" style="padding:12px">Este navegador no permite gráficos 3D (WebGL). Los cortes 2D funcionan igual.</p>'; return; }
     // Gráficos: "detallados" (piezas de Blender, ~7 MB) o "simples" (formas básicas). Se recuerda la elección;
-    // la primera vez se elige "simples" en pantallas táctiles o equipos con poca memoria o pocos núcleos.
+    // la primera vez se elige "simples" solo en equipos con muy poca memoria o muy pocos núcleos (los teléfonos actuales van en detallados).
     var gfx = null;
     try { gfx = localStorage.getItem('r1.gfx'); } catch (e) { /* sin almacenamiento */ }
     if (gfx !== 'simple' && gfx !== 'detail') {
-      var weak = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+      var weak = (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2);
       gfx = weak ? 'simple' : 'detail';
     }
-    function pixelRatio() { return gfx === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, 1.75); }
+    var COARSE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    function pixelRatio() { return gfx === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, COARSE ? 2 : 1.75); }
     renderer.setPixelRatio(pixelRatio());
     host.appendChild(renderer.domElement);
     var scene = new THREE.Scene();
@@ -58,6 +59,17 @@
     var meshes = [], shells = [], groups = {};
     var mode = 'real', shellMode = 'corte', CLIPZ = 18;
     var clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), CLIPZ); // en "corte" se quita lo que está delante de z = 18
+    // corte en vivo: un plano que contiene el eje de los cuatro cilindros (inclinados 33°) y quita la mitad delantera de TODO el motor.
+    // Las caras cortadas se pintan con rayado de plano técnico (son las caras de atrás de cada pieza, vistas a través del corte).
+    var CUT = { on: false, d: 0, plane: new THREE.Plane(new THREE.Vector3(0, Math.sin(rad(33)), -Math.cos(rad(33))), 0), u: { value: 0 }, col: { value: new THREE.Color(0xc8452c).convertSRGBToLinear() } };
+    function capify(mt) {
+      mt.onBeforeCompile = function (sh) {
+        sh.uniforms.uCapOn = CUT.u; sh.uniforms.uCapCol = CUT.col;
+        sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uCapOn; uniform vec3 uCapCol;\nvoid main() {')
+          .replace(/}\s*$/, '  if (uCapOn > 0.5 && !gl_FrontFacing) { float hz = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 10.0)); gl_FragColor = vec4(uCapCol * (0.78 + 0.22 * hz), 1.0); }\n}');
+      };
+      return mt;
+    }
     // ---- texturas generadas (sin archivos): fundición, aletas del radiador y tono de calor del escape
     function canvasTex(w, h, draw, rx, ry) { var c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1); return t; }
     var texCast = canvasTex(128, 128, function (x, w, h) { var d = x.createImageData(w, h); for (var i = 0; i < d.data.length; i += 4) { var v = 150 + Math.random() * 90; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); }, 3, 3);
@@ -104,10 +116,10 @@
       var mt = new THREE.MeshStandardMaterial({ color: new THREE.Color(L.c).convertSRGBToLinear(), metalness: L.m, roughness: L.r, envMapIntensity: 1.0 });
       if (L.map) mt.map = L.map; if (L.rmap) mt.roughnessMap = L.rmap;
       if (L.op) { mt.transparent = true; mt.opacity = L.op; }
-      return mt;
+      return capify(mt);
     }
     function mat(sys, shell) {
-      return new THREE.MeshStandardMaterial({ color: sysColor[sys].clone(), roughness: shell ? 0.25 : 0.38, metalness: shell ? 0.1 : 0.55, envMapIntensity: 0.9, transparent: !!shell, opacity: shell ? 0.22 : 1, depthWrite: !shell });
+      return capify(new THREE.MeshStandardMaterial({ color: sysColor[sys].clone(), roughness: shell ? 0.25 : 0.38, metalness: shell ? 0.1 : 0.55, envMapIntensity: 0.9, transparent: !!shell, opacity: shell ? 0.22 : 1, depthWrite: !shell }));
     }
     var FRONT = { 'f07-12': 1, 'f07-13': 1, 'f07-14': 1, 'f07-21': 1, 'f09-01': 1, 'f09-06': 1, 'f09-09': 1, 'f07-11': 1, 'f07-19': 1, 'f15-01': 1, 'f15-12': 1, 'f13-02': 1, 'f07-31': 1, 'f07-03': 1 };
     function add(geo, sys, part, parent, shell) {
@@ -366,7 +378,7 @@
       'uniform float uH; varying vec3 vP;',
       'void main() { vP = vec3(position.x, position.y * uH, position.z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'].join('\n');
     var FLAME_FS = [
-      'uniform float uFront, uK, uTime, uMax, uR; varying vec3 vP;',
+      'uniform float uFront, uK, uTime, uMax, uR, uGain; varying vec3 vP;',
       'float h31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }',
       'float vn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);',
       '  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),',
@@ -386,7 +398,7 @@
       '  float sp = (1.0 - smoothstep(0.0, 0.16, d)) * (1.0 - smoothstep(0.05, 0.22, uFront));',   // chispa de la bujía
       '  c = mix(c, vec3(1.0, 0.98, 0.92), sp);',
       '  float a = max(inside * (0.42 + 0.45 * (1.0 - age)) * (0.7 + 0.3 * fl) + edge * 0.85, sp) * uK;',
-      '  gl_FragColor = linearToOutputTexel(vec4(c, clamp(a, 0.0, 1.0)));',
+      '  gl_FragColor = linearToOutputTexel(vec4(c * uGain, clamp(a, 0.0, 1.0)));',
       '}'].join('\n');
     var glowTex = (function () {
       var c = document.createElement('canvas'); c.width = c.height = 64; var x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -399,7 +411,7 @@
       var side = new THREE.CylinderGeometry(R, R, 1, 48, 1, true); side.translate(0, -0.5, 0);
       var top = new THREE.CircleGeometry(R, 48); top.rotateX(Math.PI / 2);
       var bot = new THREE.CircleGeometry(R, 48); bot.rotateX(-Math.PI / 2); bot.translate(0, -1, 0);
-      var mat = new THREE.ShaderMaterial({ uniforms: { uFront: { value: 0 }, uK: { value: 0 }, uTime: { value: 0 }, uH: { value: 20 }, uMax: { value: R }, uR: { value: R } },
+      var mat = new THREE.ShaderMaterial({ uniforms: { uFront: { value: 0 }, uK: { value: 0 }, uTime: { value: 0 }, uH: { value: 20 }, uMax: { value: R }, uR: { value: R }, uGain: { value: 1 } },
         vertexShader: FLAME_VS, fragmentShader: FLAME_FS, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
       var m = new THREE.Group();
       [side, top, bot].forEach(function (g) { var mm = new THREE.Mesh(g, mat); mm.renderOrder = 8; m.add(mm); });
@@ -457,10 +469,11 @@
         if (spk.visible) { var ss = 10 + 22 * ks + 4 * Math.sin(performance.now() / 23); spk.scale.set(ss, ss, 1); spk.material.opacity = Math.min(1, ks * 1.4); }
         FX.lights[i].intensity = show && gfx === 'detail' ? 2.2 * k : 0;
       });
-      // gas caliente: sale al abrir el escape (~180°) y recorre el colector en ~360°
+      // gas caliente: sale al abrir el escape (~180°) y recorre el colector en ~360° (también con el flujo de aire)
+      var showG = (FX.expl || P.flows.aire.on) && expl < 0.02;
       P.cyl.forEach(function (o, i) {
         var d = R1.wrap(K.local(phi, o.c) - 180), G = FX.gas[i], u = d / 380;
-        var vis = show && u >= 0 && u < 1.25;
+        var vis = showG && u >= 0 && u < 1.25;
         G.lq.set(-d * 0.6, 1, vis); if (!vis) return;
         G.lq.range(Math.max(0, u - 0.3), Math.min(1, u)); G.lq.mat.opacity = (u < 0.08 ? 1.25 : 1) * (1 - Math.min(1, u) * 0.5) * Math.min(1, (1.25 - u) * 4);
       });
@@ -473,7 +486,7 @@
         g.scale.y = h; g.position.y = crown + h / 2;
         var c = rgba(K.gasColor(K.local(phi, o.c))), k = fire[i] || 0;
         g.material.color.setRGB(c[0], c[1], c[2]).lerp(C_FLAME, k); g.material.opacity = 0.72 + 0.28 * k;
-        g.material.clippingPlanes = shellMode === 'corte' ? CLIPA : null;
+        g.material.clippingPlanes = CUT.on ? [CUT.plane] : (shellMode === 'corte' ? CLIPA : null);
       });
       // humo: una bocanada por cilindro cuando abre su escape (~180° tras el encendido), que sube, crece y se desvanece
       var puff = 0;
@@ -498,6 +511,8 @@
         }
       });
       // refrigerante: azul (frío) al salir de la bomba, se calienta en el motor (rojo) y se enfría en el radiador
+      intakePose(phi, P.flows.aire && P.flows.aire.on && expl < 0.02);
+      fireHud(phi, show);
     }
     P.flows.aire = flow([[0, 250, 300], [0, 290, 200], [0, 300, 60], [0, 300, -40], [-30, 268, -72], [-30, 228, -62], [-30, 175, -30], [-30, 120, 0], [-30, 175, 70], [-30, 150, 150], [-15, 40, 175], [-5, -120, 150], [0, -190, -10], [60, -200, -190], [60, -200, -300], [0, 120, 320]], 0x6fb6ef, 50);
 
@@ -587,8 +602,11 @@
             XC.forEach(function (x) {
               [[-1, 'f04-01', vin], [1, 'f04-02', vex]].forEach(function (v) {
                 [-14, 14].forEach(function (dx) {
-                  var vm = add(v[2], 'culata', v[1]); vm.position.set(x + dx, 162, v[0] * 26); vm.rotation.x = v[0] * 0.2;
-                  var sm = add(vsp, 'culata', 'f04-03'); sm.position.set(x + dx, 178, v[0] * 22.5); sm.rotation.x = v[0] * 0.2;
+                  // cara de la válvula en su asiento, en el techo de la cámara (~6 mm sobre la junta) y no dentro del cilindro:
+                  // así no toca el pistón en el punto muerto superior. Eje inclinado 0,2 rad (~11°, ILUSTRATIVO), igual que los asientos.
+                  var ca = Math.cos(0.2), sa = Math.sin(0.2), hy = DECK + 5.5, hz = v[0] * 14;
+                  var vm = add(v[2], 'culata', v[1]); vm.position.set(x + dx, hy + 15 * ca, hz + v[0] * 15 * sa); vm.rotation.x = v[0] * 0.2;
+                  var sm = add(vsp, 'culata', 'f04-03'); sm.position.set(x + dx, hy + 18 * ca, hz + v[0] * 18 * sa); sm.rotation.x = v[0] * 0.2;
                 });
               });
             });
@@ -652,11 +670,107 @@
       } catch (e) { modelsState = 'failed'; setGfxLabel(); }
     }
 
+    // ---------- PARTÍCULAS DE ADMISIÓN (ILUSTRATIVO el recorrido): el aire entra por la toma delantera a la caja de aire (continuo)
+    // y de ahí a cada cilindro solo mientras su válvula de admisión está abierta, en el orden de encendido 1-3-2-4.
+    // Una de cada cuatro partículas es gasolina pulverizada (ámbar), que aparece en el cuerpo de aceleración.
+    var PTS_VS = 'attribute float aA; attribute vec3 aC; varying float vA; varying vec3 vC; uniform float uScale;\n' +
+      'void main() { vA = aA; vC = aC; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aA > 0.0 ? max(1.5, uScale * 5.5 / -mv.z) : 0.0; gl_Position = projectionMatrix * mv; }';
+    var PTS_FS = 'varying float vA; varying vec3 vC;\n' +
+      'void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; float a = vA * smoothstep(0.5, 0.12, d); gl_FragColor = linearToOutputTexel(vec4(vC * (1.0 + 0.6 * smoothstep(0.25, 0.0, d)), a)); }';
+    var ptsU = { uScale: { value: 400 } };
+    function lut(cur, n) { var a = []; for (var i = 0; i <= n; i++) a.push(cur.getPointAt(i / n)); return a; }
+    function at(L, t) { var f = Math.max(0, Math.min(0.9999, t)) * (L.length - 1), i = Math.floor(f), k = f - i; return [L[i].x + (L[i + 1].x - L[i].x) * k, L[i].y + (L[i + 1].y - L[i].y) * k, L[i].z + (L[i + 1].z - L[i].z) * k]; }
+    function ptsMesh(n, parent) {
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: ptsU, vertexShader: PTS_VS, fragmentShader: PTS_FS, transparent: true, depthWrite: false, depthTest: false }));
+      m.frustumCulled = false; m.renderOrder = 7; m.visible = false; (parent || scene).add(m); return m;
+    }
+    var C_AIR = new THREE.Color(0x8fd0ff).convertSRGBToLinear(), C_FUEL = new THREE.Color(0xffb13b).convertSRGBToLinear();
+    var INT = XC.map(function (x, i) {
+      // en coordenadas de la culata inclinada (grupo TG): embudo, cuerpo de aceleración, conducto de admisión y válvula
+      var cur = new THREE.CatmullRomCurve3([[x, 302, -86], [x, 270, -73], [x, 232, -63], [x, 196, -48], [x, 170, -28], [x, 152, -13], [x, 136, -4]].map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }));
+      var N = 64, m = ptsMesh(N, TG), col = m.geometry.attributes.aC.array, seed = [];
+      for (var j = 0; j < N; j++) { var fuel = j % 4 === 3, c = fuel ? C_FUEL : C_AIR; col[j * 3] = c.r; col[j * 3 + 1] = c.g; col[j * 3 + 2] = c.b; seed.push([hash(j * 3.1 + i * 17), (hash(j * 5.7 + i) - 0.5) * 9, (hash(j * 9.3 + i * 3) - 0.5) * 9, fuel]); }
+      return { m: m, L: lut(cur, 120), seed: seed, N: N };
+    });
+    var INLET = (function () {
+      var cur = new THREE.CatmullRomCurve3([[0, 250, 300], [0, 290, 200], [0, 300, 60], [0, 302, -20]].map(function (q) { return new THREE.Vector3(q[0], q[1], q[2] + (q[2] > 150 ? DZF : 0)); }));
+      var N = 48, m = ptsMesh(N), col = m.geometry.attributes.aC.array, seed = [];
+      for (var j = 0; j < N; j++) { col[j * 3] = C_AIR.r; col[j * 3 + 1] = C_AIR.g; col[j * 3 + 2] = C_AIR.b; seed.push([hash(j * 7.7), (hash(j * 2.3) - 0.5) * 30, (hash(j * 4.1) - 0.5) * 18]); }
+      return { m: m, L: lut(cur, 120), seed: seed, N: N };
+    })();
+    function intakePose(phi, on) {
+      INLET.m.visible = on; INT.forEach(function (o) { o.m.visible = on; });
+      if (!on) return;
+      var pa = INLET.m.geometry.attributes.position.array, aa = INLET.m.geometry.attributes.aA.array, tot = R1.clock.total;
+      INLET.seed.forEach(function (sd, j) { var t = (sd[0] + tot / 720) % 1, q = at(INLET.L, t); pa[j * 3] = q[0] + sd[1]; pa[j * 3 + 1] = q[1] + sd[2] * 0.6; pa[j * 3 + 2] = q[2]; aa[j] = 0.55 * Math.min(1, t * 8, (1 - t) * 8); });
+      INLET.m.geometry.attributes.position.needsUpdate = true; INLET.m.geometry.attributes.aA.needsUpdate = true;
+      P.cyl.forEach(function (c, i) {
+        var o = INT[i], al = K.local(phi, c.c), lift = K.lift(al, 'in'), p = o.m.geometry.attributes.position.array, a = o.m.geometry.attributes.aA.array;
+        o.seed.forEach(function (sd, j) {
+          var t0 = sd[3] ? 0.35 + sd[0] * 0.3 : 0, t = t0 + (1 - t0) * ((sd[0] * 7 + al / 125) % 1), q = at(o.L, t), sq = 1 - t * 0.7;
+          p[j * 3] = q[0] + sd[1] * sq; p[j * 3 + 1] = q[1]; p[j * 3 + 2] = q[2] + sd[2] * sq;
+          a[j] = lift > 0.02 ? Math.min(1, lift * 1.6) * Math.min(1, (1 - t) * 6) * (sd[3] ? 0.95 : 0.8) : 0;
+        });
+        o.m.geometry.attributes.position.needsUpdate = true; o.m.geometry.attributes.aA.needsUpdate = true;
+      });
+    }
+    // ---------- ORDEN DE ENCENDIDO a la vista (manual de servicio 2015: 1-3-2-4; intervalos de las fichas Yamaha 2015-2018)
+    var hud = R1.h('div', { class: 'fire-hud', 'aria-hidden': 'true' }); hud.hidden = true; host.appendChild(hud);
+    (function () {
+      var O = K.ORDER, h = '<span class="fh-t">Orden de encendido</span><span class="fh-row">';
+      O.forEach(function (c, i) { var nx = O[(i + 1) % O.length], gap = R1.wrap(K.FIRE[nx] - K.FIRE[c]); h += '<b data-c="' + c + '">' + c + '</b><i>' + gap + '°</i>'; });
+      hud.innerHTML = h + '</span>';
+    })();
+    var hudB = {}; R1.$$('b[data-c]', hud).forEach(function (b) { hudB[b.getAttribute('data-c')] = b; });
+    function fireHud(phi, on) {
+      hud.hidden = !on; if (!on) return;
+      K.ORDER.forEach(function (c) { var al = K.local(phi, c), k = al < 70 ? 1 - al / 70 : 0; hudB[c].style.setProperty('--k', k.toFixed(2)); hudB[c].classList.toggle('on', al < 70); });
+    }
+    // vibración: cada explosión da un golpecito al motor (amplitud ILUSTRATIVA, ~1 mm)
+    function shake(phi) {
+      var s = 0; P.cyl.forEach(function (o) { var al = K.local(phi, o.c); if (al < 45) s += Math.exp(-al / 9); });
+      return s;
+    }
+    // ---------- POST-PROCESO (gráficos detallados en ordenador): brillo de la llama y del gas caliente, tono fílmico y viñeta suave
+    var post = null, postState = 'none', bloom = null, postErr = '';
+    function wantPost() { return gfx === 'detail' && !COARSE && renderer.capabilities.isWebGL2 && postState === 'ready'; }
+    function loadPost() {
+      if (postState !== 'none' || gfx !== 'detail' || COARSE || !renderer.capabilities.isWebGL2) return;
+      postState = 'loading';
+      var sc = document.createElement('script'); sc.src = 'vendor/post.js';
+      sc.onload = function () { postState = THREE.EffectComposer && THREE.UnrealBloomPass ? 'ready' : 'failed'; buildPost(); };
+      sc.onerror = function () { postState = 'failed'; };
+      document.head.appendChild(sc);
+    }
+    function buildPost() {
+      if (postState !== 'ready' || post) return;
+      try {
+        var rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
+        post = new THREE.EffectComposer(renderer, rt);
+        var rp = new THREE.RenderPass(scene, camera); rp.clearAlpha = 0; post.addPass(rp);
+        bloom = new THREE.UnrealBloomPass(new THREE.Vector2(2, 2), 0.5, 0.5, 0.92);
+        // el brillo se suma al color sin tapar el fondo transparente (que es el degradado de la página)
+        var bm = bloom.materialCopy; bm.blending = THREE.CustomBlending; bm.blendEquation = THREE.AddEquation; bm.blendSrc = THREE.OneFactor; bm.blendDst = THREE.OneFactor; bm.blendSrcAlpha = THREE.ZeroFactor; bm.blendDstAlpha = THREE.OneFactor;
+        post.addPass(bloom);
+        post.addPass(new THREE.ShaderPass({ uniforms: { tDiffuse: { value: null }, uVig: { value: 0.22 } },
+          vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: 'uniform sampler2D tDiffuse; uniform float uVig; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv - 0.5; c.rgb *= 1.0 - uVig * dot(q, q) * 2.2; gl_FragColor = c;\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}' }));
+        FX.flame.forEach(function (f) { f.material.uniforms.uGain.value = 1.9; });
+        resize();
+      } catch (e) { post = null; postState = 'failed'; postErr = String(e && e.message || e); }
+    }
+
     // ---------- tamaño y render
     var need = true, active = false;
     function resize() {
       var w = host.clientWidth, h = host.clientHeight || w / 1.6; if (!w) return;   // oculto: se ajusta al mostrarse
       renderer.setSize(w, h, false); camera.aspect = w / h;
+      if (post) { post.setPixelRatio(renderer.getPixelRatio()); post.setSize(w, h); }
+      ptsU.uScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(rad(camera.fov / 2)));
       if (viewOff) camera.setViewOffset(w, h, -viewOff[0] * w, viewOff[1] * h, w, h); else camera.clearViewOffset();
       camera.updateProjectionMatrix(); need = true;
     }
@@ -709,7 +823,7 @@
         var pinY = py + Math.sqrt(K.L * K.L - pz * pz);
         var kp = gd ? gdK('piston') : exK('piston');
         o.pis.position.set(o.x, pinY + (o.pisOff == null ? 12 : o.pisOff) + 45 * kp, 0);
-        o.rod.position.set(o.x, (py + pinY) / 2 + 22 * kp, pz / 2);
+        o.rod.position.set(o.x, (py + pinY) / 2 + 45 * kp, pz / 2);   // al despiezar, biela y pistón suben juntos (no se separan en el bulón)
         o.rod.rotation.x = -Math.asin(pz / K.L);
       });
       // flujos de aceite y refrigerante (velocidad ligada al reloj del cigüeñal)
@@ -718,7 +832,7 @@
       var rpmF = Math.max(0.2, Math.min(2.4, (R1.trans ? R1.trans.rpm : 6000) / 6000));
       Object.keys(P.flows).forEach(function (k) {
         var f = P.flows[k]; f.off = ((f.off || 0) + dT / 720 * 0.5 * f.len * rpmF) % f.len;
-        f.liq.set(f.off, 1, f.on && expl < 0.02);
+        f.liq.set(f.off, 1, f.on && expl < 0.02 && k !== 'aire');   // el aire se dibuja con partículas, al ritmo de cada cilindro
       });
       fxPose(phi);
       ['f07-13', 'f07-14'].forEach(function (k) { P[k].rotation.y = a * 3; });
@@ -753,7 +867,11 @@
       if (!active) return;
       if (controls.enableDamping) controls.update();
       if (need) {
-        var t0 = performance.now(); renderer.render(scene, camera); need = false;
+        var t0 = performance.now(), sk = FX.expl && expl < 0.02 && R1.clock.playing && !R1.reduceMotion ? shake(R1.clock.phi) : 0, so = null;
+        if (sk > 0.01) { var tt = performance.now() / 1000; so = new THREE.Vector3(Math.sin(tt * 97) * sk * 0.9, Math.cos(tt * 83) * sk * 0.9, 0).applyQuaternion(camera.quaternion); camera.position.add(so); }
+        if (post && wantPost()) post.render(); else renderer.render(scene, camera);
+        if (so) camera.position.sub(so);
+        need = false;
         if (gfx === 'detail' && modelsState === 'ready' && !slowDismissed) {
           var now = performance.now(), dt = now - (lastFrame || now); lastFrame = now;
           if (dt > 0 && dt < 1000) { frameSum += dt; frameN++; }
@@ -777,8 +895,9 @@
         var baseOp = mode === 'real' && u.opReal < 1 ? u.opReal : 1;
         mt.opacity = trans ? (on && (hiSys || hiParts) ? 0.38 : 0.18) : baseOp;
         mt.transparent = trans || baseOp < 1; mt.depthWrite = !trans;
-        mt.clippingPlanes = u.shell && shellMode === 'corte' ? [clipPlane] : null;
-        mt.side = u.shell && shellMode === 'corte' ? THREE.DoubleSide : (mt === u.mReal && u.part === 'f04-03' ? THREE.DoubleSide : THREE.FrontSide);
+        mt.clippingPlanes = CUT.on ? [CUT.plane] : (u.shell && shellMode === 'corte' ? [clipPlane] : null);
+        mt.side = CUT.on || (u.shell && shellMode === 'corte') ? THREE.DoubleSide : (mt === u.mReal && u.part === 'f04-03' ? THREE.DoubleSide : THREE.FrontSide);
+        if (CUT.on && trans) { mt.opacity = baseOp; mt.transparent = baseOp < 1; mt.depthWrite = true; }   // en el corte, las carcasas se ven macizas
         mt.clipShadows = true;
         mt.vertexColors = !!(m.geometry.attributes && m.geometry.attributes.color);   // oclusión horneada en Blender
         m.castShadow = !mt.transparent; m.receiveShadow = true;
@@ -946,16 +1065,41 @@
     // sonido: un golpe sintetizado cada vez que un cilindro empieza su combustión, al ritmo del 3D (ILUSTRATIVO)
     var sndb = R1.h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', title: 'Sonido sintetizado, no una grabación' }, '🔊 Sonido de cada explosión');
     var sndOn = false, prevLoc = {};
-    sndb.addEventListener('click', function () {
-      sndOn = !sndOn; sndb.setAttribute('aria-pressed', sndOn ? 'true' : 'false'); prevLoc = {};
-      if (sndOn) { R1.enginePulse && R1.enginePulse(0.0001); if (!R1.clock.playing && !R1.reduceMotion) R1.setPlaying(true); R1.toast && R1.toast('Sonido sintetizado: un golpe por explosión, en el orden 1-3-2-4 (manual de servicio)'); }
-    });
+    // botón de sonido sobre el motor (a mano también en el teléfono): enciende las explosiones con su sonido
+    var sndq = R1.h('button', { class: 'snd-open', type: 'button', 'aria-pressed': 'false', title: 'Explosiones con sonido', 'aria-label': 'Explosiones con sonido (sintetizado)' },
+      '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>');
+    host.appendChild(sndq);
+    function setSnd(on) {
+      sndOn = on; prevLoc = {};
+      [sndb, sndq].forEach(function (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      if (on) {
+        if (R1.enginePulse) R1.enginePulse(0.0001);   // el navegador solo deja sonar después de un toque: se prepara aquí
+        if (!FX.expl) setPart('expl', true);
+        if (!R1.clock.playing && !R1.reduceMotion) R1.setPlaying(true);
+        if (R1.toast) R1.toast('Sonido sintetizado (no es una grabación): una explosión por cilindro, en el orden 1-3-2-4 del manual de servicio. En el iPhone, sube el volumen.');
+      }
+    }
+    sndb.addEventListener('click', function () { setSnd(!sndOn); });
+    sndq.addEventListener('click', function () { setSnd(!sndOn); });
     lg.appendChild(sndb);
+    // corte en vivo (en la pestaña Efectos)
+    var cutb = R1.h('button', { class: 'chip fx-chip', type: 'button', 'aria-pressed': 'false' }, '✂️ Corte en vivo');
+    var cutc = R1.h('div', { class: 'flow-ctl', hidden: '' }, '<label>Plano del corte <input type="range" min="-60" max="70" step="1" value="0" data-cutd aria-label="Posición del plano de corte en milímetros"> <output data-cuto>0 mm</output></label>' +
+      '<span class="small">0 mm = justo por el eje de los cilindros. Se quita la mitad delantera de todo el motor; las caras cortadas van rayadas en rojo. Formas ilustrativas.</span>');
+    function setCut(on) {
+      CUT.on = on; CUT.u.value = on ? 1 : 0; cutb.setAttribute('aria-pressed', on ? 'true' : 'false'); cutc.hidden = !on;
+      meshes.forEach(function (m) { [m.userData.mReal, m.userData.mSys].forEach(function (mt) { if (mt) mt.needsUpdate = true; }); });
+      if (on && !R1.clock.playing && !R1.reduceMotion) R1.setPlaying(true);
+      paint(); pose(R1.clock.phi);
+    }
+    cutb.addEventListener('click', function () { setCut(!CUT.on); });
+    cutc.querySelector('[data-cutd]').addEventListener('input', function (e) { CUT.d = +e.target.value; CUT.plane.constant = CUT.d; cutc.querySelector('[data-cuto]').textContent = CUT.d + ' mm'; need = true; });
+    lg.appendChild(cutb); lg.appendChild(cutc);
     R1.clock.on(function (phi) {
       if (!sndOn || !active || !R1.clock.playing) { prevLoc = {}; return; }
       [1, 2, 3, 4].forEach(function (c) {
         var a = K.local(phi, c), p = prevLoc[c];
-        if (p != null && p > 540 && a < 180 && R1.enginePulse) R1.enginePulse(0.75);   // pasó por 0°: empieza la combustión
+        if (p != null && p > 540 && a < 180 && R1.enginePulse) R1.enginePulse(0.75, c);   // pasó por 0°: empieza la combustión de ese cilindro
         prevLoc[c] = a;
       });
     });
@@ -978,6 +1122,7 @@
       P.cyl.forEach(function (o) { o.pisOff = det && o.pis.userData.detail ? 0 : null; });
       renderer.setPixelRatio(pixelRatio()); resize();
       renderer.shadowMap.enabled = gfx !== 'simple';
+      if (gfx === 'detail') loadPost();
       setGfxLabel(); paint(); pose(R1.clock.phi); placeGround();
     }
     // el suelo de las sombras, justo debajo de la pieza más baja
@@ -1708,6 +1853,25 @@
       },
       offset: function (fx, fy) { viewOff = fx || fy ? [fx, fy] : null; resize(); },
       setFlow: function (k, on) { setFlow(k, on); },
+      setCut: function (on) { setCut(!!on); },
+      // comprobación geométrica: puntos de las válvulas que quedarían dentro del cilindro por debajo de la corona del pistón
+      // en el punto muerto superior (debe dar 0). La usan las pruebas automáticas.
+      valveClash: function () {
+        var bad = 0, v = new THREE.Vector3();
+        var pis = P.cyl.map(function (o) { var g = o.pis.geometry; if (!g.boundingBox) g.computeBoundingBox(); return { x: o.x, top: K.R + K.L + (o.pisOff == null ? 12 : o.pisOff) + g.boundingBox.max.y * o.pis.scale.y }; });
+        meshes.forEach(function (m) {
+          var u = m.userData; if ((u.part !== 'f04-01' && u.part !== 'f04-02') || u.retired || !m.visible) return;
+          m.updateMatrixWorld(true); var pa = m.geometry.attributes.position;
+          for (var i = 0; i < pa.count; i += 3) {
+            v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); TG.worldToLocal(v);
+            pis.forEach(function (c) { if (Math.hypot(v.x - c.x, v.z) < K.BORE / 2 - 1 && v.y < c.top - 0.2) bad++; });
+          }
+        });
+        return bad;
+      },
+      get cutOn() { return CUT.on; },
+      get postOn() { return !!(post && wantPost()); },
+      get postState() { return postState + (postErr ? ': ' + postErr : ''); },
       flowsOff: function () { Object.keys(P.flows).forEach(function (k) { setFlow(k, false); }); },
       explode: function (v) { setExpl(v); },
       implode: function () { implode(); },
@@ -1724,6 +1888,6 @@
     };
     if (window.ResizeObserver) new ResizeObserver(resize).observe(host); else window.addEventListener('resize', resize);
     if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeBg);
-    themeBg(); resize(); pose(R1.clock.phi); paint(); loop(); setGfxLabel(); if (gfx === 'detail') loadModels();
+    themeBg(); resize(); pose(R1.clock.phi); paint(); loop(); setGfxLabel(); if (gfx === 'detail') { loadModels(); loadPost(); }
   };
 })();

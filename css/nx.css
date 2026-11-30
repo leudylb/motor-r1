@@ -391,3 +391,28 @@ html.ni-on body{overflow:hidden}
   #crankBar.nx-crank input[type=range]{min-width:40px}
   #crankBar.nx-crank output{min-width:3.2ch}
 }
+
+/* ---------- orden de encendido sobre el motor (con las explosiones activas) */
+.fire-hud{position:absolute;z-index:4;left:12px;top:12px;display:grid;gap:4px;padding:8px 10px;border-radius:4px;background:var(--glass,rgba(13,13,13,.85));border:1px solid var(--rule,#ececea);color:var(--ink,#ececea);font-size:11px;pointer-events:none;font-variant-numeric:tabular-nums}
+.fire-hud .fh-t{color:var(--muted,#9c9c99)}
+.fire-hud .fh-row{display:flex;align-items:center;gap:4px}
+.fire-hud b{--k:0;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--rule,#ececea);font-size:13px;
+  background:transparent;box-shadow:0 0 calc(var(--k) * 16px) rgba(255,140,40,calc(var(--k) * .95))}
+.fire-hud b.on{color:#1a0d00;background:#ffa04a;border-color:#ffc58a}
+.fire-hud i{font-style:normal;color:var(--muted,#9c9c99);font-size:10px}
+@media (prefers-reduced-motion:reduce){.fire-hud b{box-shadow:none}}
+
+/* botón de sonido sobre el motor, debajo del de pantalla completa */
+.snd-open{position:absolute;top:58px;right:10px;z-index:6;width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 85%,transparent);color:var(--ink);cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.snd-open[aria-pressed="true"]{background:#ffa04a;color:#1a0d00;border-color:#ffc58a}
+.snd-open:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.nx-stage .snd-open{top:108px;right:calc(var(--pad) + var(--panel-cover));transition:right .45s var(--ease-out,ease-out)}
+#map3d.fv-on .snd-open{top:58px;right:10px}
+@media print{.snd-open{display:none}}
+/* el panel del mapa no se queda pegado arriba: el aviso de escala y lo que sigue no pasan por encima */
+body.nx[data-sec] #sec-mapa > #mapLegend{position:static;max-height:none;overflow:visible}
+/* en ventanas anchas, la regla vieja ponía el Mapa 3D en dos columnas (motor | panel); en la interfaz dividida el motor está en el escenario */
+body.nx[data-sec="mapa"] #sec-mapa:not([hidden]){display:block}
+body.nx[data-sec] #sec-mapa > #mapLegend{padding:0;margin:0 0 8px}
+/* el asa de la hoja solo existe en el teléfono; en escritorio no ocupa sitio en la rejilla del panel */
+@media (min-width:921px){.nx-grab{display:none}}
